@@ -69,7 +69,7 @@ func newAttachCommand(dockerCLI command.Cli) *cobra.Command {
 }
 
 // RunAttach executes an `attach` command
-func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, opts *AttachOptions) error {
+func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, opts *AttachOptions) error { //nolint:gocyclo
 	detachKeys := opts.DetachKeys
 	if detachKeys == "" {
 		detachKeys = dockerCLI.ConfigFile().DetachKeys
@@ -90,8 +90,10 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 	}
 
 	attachStdin := !opts.NoStdin && c.Config.OpenStdin
-	if err := dockerCLI.In().CheckTty(attachStdin, c.Config.Tty); err != nil {
-		return err
+	if attachStdin {
+		if c.Config.Tty && !dockerCLI.In().IsTerminal() {
+			return errors.New("cannot attach stdin to a TTY-enabled container because stdin is not a terminal")
+		}
 	}
 
 	options := client.ContainerAttachOptions{
