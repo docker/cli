@@ -9,9 +9,23 @@ import (
 
 	"github.com/docker/cli/internal/test"
 	"github.com/moby/moby/client"
+	"github.com/spf13/cobra"
 	"gotest.tools/v3/assert"
 	is "gotest.tools/v3/assert/cmp"
 )
+
+func TestSaveOutputFileCompletion(t *testing.T) {
+	var output strings.Builder
+	cmd := &cobra.Command{Use: "docker"}
+	cmd.CompletionOptions.SetDefaultShellCompDirective(cobra.ShellCompDirectiveNoFileComp)
+	cmd.AddCommand(newSaveCommand(test.NewFakeCli(&fakeClient{})))
+	cmd.SetOut(&output)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"__complete", "save", "--output", ""})
+
+	assert.NilError(t, cmd.Execute())
+	assert.Equal(t, strings.TrimSpace(output.String()), ":0")
+}
 
 func TestNewSaveCommandErrors(t *testing.T) {
 	testCases := []struct {

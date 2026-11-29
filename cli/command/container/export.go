@@ -42,6 +42,7 @@ func newExportCommand(dockerCLI command.Cli) *cobra.Command {
 
 	flags.StringVarP(&opts.output, "output", "o", "", "Write to a file, instead of STDOUT")
 
+	_ = cmd.RegisterFlagCompletionFunc("output", completion.FileNames())
 	return cmd
 }
 
