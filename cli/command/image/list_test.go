@@ -97,6 +97,22 @@ func TestNewImagesCommandSuccess(t *testing.T) {
 	}
 }
 
+func TestListFormatDigestWithoutTag(t *testing.T) {
+	const digest1 = "sha256:87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7"
+	const digest2 = "sha256:a3a5e715f0cc574a73c3f9bebb6bc24f32ffd5b67b387244c2c909da779a1478"
+	cli := test.NewFakeCli(&fakeClient{
+		imageListFunc: func(client.ImageListOptions) (client.ImageListResult, error) {
+			return client.ImageListResult{Items: []image.Summary{{
+				RepoDigests: []string{"example@" + digest1, "example@" + digest2},
+			}}}, nil
+		},
+	})
+	cmd := newListCommand(cli)
+	cmd.SetArgs([]string{"--all", "--format", "{{.Digest}}"})
+	assert.NilError(t, cmd.Execute())
+	assert.Equal(t, cli.OutBuffer().String(), digest1+"\n"+digest2+"\n")
+}
+
 func TestNewListCommandAlias(t *testing.T) {
 	cmd := newListCommand(test.NewFakeCli(&fakeClient{}))
 	cmd.SetArgs([]string{""})
