@@ -72,21 +72,6 @@ func buildCacheSort(buildCache []build.CacheRecord) {
 	})
 }
 
-// BuildCacheWrite renders the context for a list of containers
-func BuildCacheWrite(ctx Context, buildCaches []build.CacheRecord) error {
-	render := func(format func(subContext SubContext) error) error {
-		buildCacheSort(buildCaches)
-		for _, bc := range buildCaches {
-			err := format(&buildCacheContext{trunc: ctx.Trunc, v: bc})
-			if err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	return ctx.Write(newBuildCacheContext(), render)
-}
-
 type buildCacheContext struct {
 	HeaderContext
 	trunc bool
