@@ -171,7 +171,7 @@ func imageFormatTaggedAndDigest(ctx ImageContext, img image.Summary) []*imageCon
 	// Show rows for remaining digest only references
 	for repo, digests := range repoDigests {
 		// If digests are displayed, show row per digest
-		if ctx.Digest {
+		if needDigest(ctx) {
 			for _, dgst := range digests {
 				addImage(repo, "<none>", dgst)
 			}
