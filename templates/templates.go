@@ -64,6 +64,7 @@ var HeaderFunctions = template.FuncMap{
 		// the column name as-is.
 		return v
 	},
+	"index": func(v string, _ ...any) string { return v },
 }
 
 // Parse creates a new anonymous template with the basic functions
