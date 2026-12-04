@@ -40,3 +40,12 @@ func TestIsGIT(t *testing.T) {
 		}
 	}
 }
+
+
+func TestIsURLCaseInsensitive(t *testing.T) {
+	assert.Check(t, IsURL("HTTPS://example.com/context.tar"))
+	assert.Check(t, IsURL("HTTP://example.com/context.tar"))
+	assert.Check(t, IsURL("Http://example.com/context.tar"))
+	assert.Check(t, !IsURL("ftp://example.com/context.tar"))
+	assert.Check(t, !IsURL("http:/example.com"))
+}
