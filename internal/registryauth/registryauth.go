@@ -2,9 +2,13 @@ package registryauth
 
 import (
 	"context"
+	"os"
+	"sync/atomic"
 
 	"github.com/distribution/reference"
+	"github.com/docker/cli/cli/config/configfile"
 	"github.com/docker/cli/cli/config/types"
+	"github.com/docker/cli/internal/secretsengine"
 	"github.com/moby/moby/api/pkg/authconfig"
 	registrytypes "github.com/moby/moby/api/types/registry"
 )
@@ -12,6 +16,12 @@ import (
 type AuthConfigProvider interface {
 	// GetAuthConfig for a repository from the credential store.
 	GetAuthConfig(registryHostname string) (types.AuthConfig, error)
+}
+
+var engine atomic.Pointer[secretsengine.Provider]
+
+func UseSecretsEngine() {
+	engine.Store(secretsengine.New())
 }
 
 // Encoded retrieves an encoded auth token given a
@@ -25,7 +35,7 @@ func Encoded(ctx context.Context, cfg AuthConfigProvider, image string) (string,
 	if err != nil {
 		return "", err
 	}
-	authConfig, err := cfg.GetAuthConfig(reference.Domain(registryRef))
+	authConfig, err := lookup(ctx, cfg, reference.Domain(registryRef))
 	if err != nil {
 		return "", err
 	}
@@ -38,4 +48,24 @@ func Encoded(ctx context.Context, cfg AuthConfigProvider, image string) (string,
 		IdentityToken: authConfig.IdentityToken,
 		RegistryToken: authConfig.RegistryToken,
 	})
+}
+
+func lookup(ctx context.Context, cfg AuthConfigProvider, registryHostname string) (types.AuthConfig, error) {
+	if authConfig, ok := envAuthConfig(registryHostname); ok {
+		return authConfig, nil
+	}
+	if p := engine.Load(); p != nil {
+		if authConfig, ok := p.AuthConfig(ctx, registryHostname); ok {
+			return authConfig, nil
+		}
+	}
+	return cfg.GetAuthConfig(registryHostname)
+}
+
+func envAuthConfig(registryHostname string) (types.AuthConfig, bool) {
+	if os.Getenv(configfile.DockerEnvConfigKey) == "" {
+		return types.AuthConfig{}, false
+	}
+	authConfig, err := configfile.New("").GetAuthConfig(registryHostname)
+	return authConfig, err == nil && authConfig.Username != ""
 }
