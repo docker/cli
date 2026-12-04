@@ -40,21 +40,19 @@ func loadComposeFile(streams command.Streams, opts deployOptions) (*composetypes
 
 	dicts := getDictsFrom(configDetails.ConfigFiles)
 	unsupportedProperties := loader.GetUnsupportedProperties(dicts...)
-	unsupportedSecurityOpts := false
+	if len(unsupportedProperties) > 0 {
+		_, _ = fmt.Fprintf(streams.Err(), "Ignoring unsupported options: %s\n\n",
+			strings.Join(unsupportedProperties, ", "))
+	}
+
 	for _, svc := range config.Services {
 		_, unsupported, err := convert.ParseSecurityOpts(svc.SecurityOpt)
 		if err != nil {
 			return nil, fmt.Errorf("service %s: %w", svc.Name, err)
 		}
-		unsupportedSecurityOpts = unsupportedSecurityOpts || unsupported
-	}
-	if unsupportedSecurityOpts {
-		unsupportedProperties = append(unsupportedProperties, "security_opt")
-		slices.Sort(unsupportedProperties)
-	}
-	if len(unsupportedProperties) > 0 {
-		_, _ = fmt.Fprintf(streams.Err(), "Ignoring unsupported options: %s\n\n",
-			strings.Join(unsupportedProperties, ", "))
+		if unsupported {
+			_, _ = fmt.Fprintf(streams.Err(), "Ignoring unsupported security_opt entries for service %q\n", svc.Name)
+		}
 	}
 
 	deprecatedProperties := loader.GetDeprecatedProperties(dicts...)

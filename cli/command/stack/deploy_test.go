@@ -48,11 +48,11 @@ configs:
 		override string
 		update   bool
 		enabled  bool
-		warning  bool
+		warning  string
 		reject   bool
 	}{
 		{name: "create", version: "1.44", options: secure, enabled: true},
-		{name: "update with mixed options", version: "1.44", options: "    security_opt: [no-new-privileges, apparmor=example]\n", update: true, enabled: true, warning: true},
+		{name: "update with mixed options", version: "1.44", options: "    security_opt: [no-new-privileges, apparmor=example]\n", update: true, enabled: true, warning: "Ignoring unsupported security_opt entries for service \"app\"\n"},
 		{name: "update clears explicit false", version: "1.44", options: "    security_opt: [no-new-privileges=false]\n", update: true},
 		{name: "old API rejects enabled", version: "1.43", options: secure, reject: true},
 		{name: "old API accepts interpolated false override", version: "1.43", options: secure, override: "no-new-privileges:${STACK_TEST_NNP}", update: true},
@@ -147,7 +147,7 @@ configs:
 				ConfigName: "credentials",
 				Runtime:    &swarm.ConfigReferenceRuntimeTarget{},
 			}})
-			assert.Equal(t, strings.Contains(dockerCLI.ErrBuffer().String(), "Ignoring unsupported options: security_opt"), tc.warning)
+			assert.Equal(t, dockerCLI.ErrBuffer().String(), tc.warning)
 		})
 	}
 }

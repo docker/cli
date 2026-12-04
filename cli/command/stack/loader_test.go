@@ -24,12 +24,14 @@ services:
     security_opt: [no-new-privileges]
   other:
     image: example
-    security_opt: [apparmor=example]
-    tty: true
+    security_opt: [apparmor=example-profile]
+    links: [app]
 `))))
 	_, err := loadComposeFile(dockerCLI, deployOptions{composefiles: []string{"-"}})
 	assert.NilError(t, err)
-	assert.Equal(t, dockerCLI.ErrBuffer().String(), "Ignoring unsupported options: security_opt\n\n")
+	assert.Equal(t, dockerCLI.ErrBuffer().String(),
+		"Ignoring unsupported options: links\n\n"+
+			"Ignoring unsupported security_opt entries for service \"other\"\n")
 }
 
 func TestGetConfigDetails(t *testing.T) {

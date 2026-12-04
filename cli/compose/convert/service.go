@@ -705,7 +705,7 @@ func ParseSecurityOpts(options []string) (noNewPrivileges, unsupported bool, err
 
 		noNewPrivileges, err = strconv.ParseBool(value)
 		if err != nil {
-			return false, unsupported, fmt.Errorf("invalid security_opt %q: no-new-privileges requires a boolean value", option)
+			return false, unsupported, errors.New("invalid security_opt: no-new-privileges requires a boolean value")
 		}
 	}
 	return noNewPrivileges, unsupported, nil
