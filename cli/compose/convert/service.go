@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -102,6 +103,11 @@ func Service(
 	dnsConfig := convertDNSConfig(service.DNS, service.DNSSearch) // TODO(thaJeztah): change service.DNS to a []netip.Addr
 
 	var privileges swarm.Privileges
+	privileges.NoNewPrivileges, _, err = ParseSecurityOpts(service.SecurityOpt)
+	if err != nil {
+		return swarm.ServiceSpec{}, err
+	}
+
 	privileges.CredentialSpec, err = convertCredentialSpec(
 		namespace, service.CredentialSpec, configs,
 	)
@@ -675,6 +681,34 @@ func toNetipAddrSlice(ips []string) []netip.Addr {
 		netIPs = append(netIPs, addr)
 	}
 	return netIPs
+}
+
+// ParseSecurityOpts converts no-new-privileges and reports whether any other
+// options are unsupported. The last setting wins, including across Compose
+// files whose lists have been appended by the loader.
+func ParseSecurityOpts(options []string) (noNewPrivileges, unsupported bool, err error) {
+	const optionName = "no-new-privileges"
+	for _, option := range options {
+		if option == optionName {
+			noNewPrivileges = true
+			continue
+		}
+
+		name, value, found := strings.Cut(option, "=")
+		if !found {
+			name, value, _ = strings.Cut(option, ":")
+		}
+		if name != optionName {
+			unsupported = true
+			continue
+		}
+
+		noNewPrivileges, err = strconv.ParseBool(value)
+		if err != nil {
+			return false, unsupported, fmt.Errorf("invalid security_opt %q: no-new-privileges requires a boolean value", option)
+		}
+	}
+	return noNewPrivileges, unsupported, nil
 }
 
 func convertCredentialSpec(namespace Namespace, spec composetypes.CredentialSpecConfig, refs []*swarm.ConfigReference) (*swarm.CredentialSpec, error) {

@@ -1,16 +1,36 @@
 package stack
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/docker/cli/cli/streams"
+	"github.com/docker/cli/internal/test"
 	"gotest.tools/v3/assert"
 	is "gotest.tools/v3/assert/cmp"
 	"gotest.tools/v3/fs"
 )
+
+func TestLoadComposeFileWarnsAboutUnsupportedSecurityOpts(t *testing.T) {
+	dockerCLI := test.NewFakeCli(nil)
+	dockerCLI.SetIn(streams.NewIn(io.NopCloser(strings.NewReader(`version: "3.8"
+services:
+  app:
+    image: example
+    security_opt: [no-new-privileges]
+  other:
+    image: example
+    security_opt: [apparmor=example]
+    tty: true
+`))))
+	_, err := loadComposeFile(dockerCLI, deployOptions{composefiles: []string{"-"}})
+	assert.NilError(t, err)
+	assert.Equal(t, dockerCLI.ErrBuffer().String(), "Ignoring unsupported options: security_opt\n\n")
+}
 
 func TestGetConfigDetails(t *testing.T) {
 	content := `
