@@ -5,7 +5,8 @@ type AuthConfig struct {
 	Username string `json:"username,omitempty"`
 
 	// Password is the password of Username, or a token used in its place,
-	// such as a personal or organization access token.
+	// such as a personal or organization access token, or the access token
+	// of a secrets engine session.
 	Password string `json:"password,omitempty"`
 
 	// Auth is the base64-encoded "username:password" from config.json. It is
