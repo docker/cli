@@ -8,15 +8,14 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/distribution/reference"
 	"github.com/docker/cli/cli/config/configfile"
 	"github.com/docker/cli/cli/config/credentials"
 	configtypes "github.com/docker/cli/cli/config/types"
 	"github.com/docker/cli/cli/hints"
 	"github.com/docker/cli/cli/streams"
 	"github.com/docker/cli/internal/prompt"
+	"github.com/docker/cli/internal/registryauth"
 	"github.com/docker/cli/internal/tui"
-	"github.com/moby/moby/api/pkg/authconfig"
 	registrytypes "github.com/moby/moby/api/types/registry"
 	"github.com/morikuni/aec"
 )
@@ -196,23 +195,5 @@ func PromptUserForCredentials(ctx context.Context, cli Streams, argUser, argPass
 //
 // [RFC 4648, Section 5]: https://tools.ietf.org/html/rfc4648#section-5
 func RetrieveAuthTokenFromImage(cfg *configfile.ConfigFile, image string) (string, error) {
-	registryRef, err := reference.ParseNormalizedNamed(image)
-	if err != nil {
-		return "", err
-	}
-	authConfig, err := cfg.GetAuthConfig(reference.Domain(registryRef))
-	if err != nil {
-		return "", err
-	}
-
-	return authconfig.Encode(registrytypes.AuthConfig{
-		Username:      authConfig.Username,
-		Password:      authConfig.Password,
-		ServerAddress: authConfig.ServerAddress,
-
-		// TODO(thaJeztah): Are these expected to be included?
-		Auth:          authConfig.Auth,
-		IdentityToken: authConfig.IdentityToken,
-		RegistryToken: authConfig.RegistryToken,
-	})
+	return registryauth.Encoded(context.Background(), cfg, image)
 }
