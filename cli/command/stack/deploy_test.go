@@ -152,8 +152,10 @@ configs:
 	}
 }
 
+// dockerTestTransport serves Engine API requests in memory for the deploy test.
 type dockerTestTransport func(*http.Request) (*http.Response, error)
 
+// RoundTrip hands the request to the test handler without contacting a daemon.
 func (f dockerTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return f(req)
 }
