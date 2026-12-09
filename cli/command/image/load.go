@@ -50,6 +50,7 @@ func newLoadCommand(dockerCLI command.Cli) *cobra.Command {
 
 	_ = cmd.RegisterFlagCompletionFunc("input", completion.FileNames())
 	_ = cmd.RegisterFlagCompletionFunc("platform", completion.Platforms())
+	_ = cmd.RegisterFlagCompletionFunc("input", completion.FileNames())
 	return cmd
 }
 
