@@ -3,6 +3,9 @@
 
 //go:debug default=go1.26
 
+// Keep os.ModeSymlink on Windows junctions so filepath.EvalSymlinks follows them.
+//go:debug winsymlink=0
+
 package main
 
 import (
