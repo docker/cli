@@ -1,3 +1,6 @@
+// Deprecated: This module was retained for historical purposes following
+// the removal of Docker Content Trust from the Docker CLI. It is no longer
+// maintained and will be removed from the docker/cli repository.
 module github.com/docker/cli/cmd/docker-trust
 
 go 1.26.0
