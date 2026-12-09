@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   review:
-    uses: docker/docker-agent-action/.github/workflows/review-pr.yml@aaa657c53cc69ed15683cd8a985d86663a0e1594 # v2.1.0
+    uses: docker/docker-agent-action/.github/workflows/review-pr.yml@575b646af298d4b14a9f8cf195951166c9332ccf # v2.1.1
     permissions:
       contents: read # Read repository files and PR diffs
       pull-requests: write # Post review comments
