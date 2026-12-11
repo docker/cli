@@ -2,16 +2,20 @@ package test
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"strings"
 
 	"github.com/docker/cli/cli/command"
 	"github.com/docker/cli/cli/config/configfile"
+	"github.com/docker/cli/cli/config/types"
 	"github.com/docker/cli/cli/context/docker"
 	"github.com/docker/cli/cli/context/store"
 	manifeststore "github.com/docker/cli/cli/manifest/store"
 	"github.com/docker/cli/cli/streams"
 	"github.com/docker/cli/internal/registryclient"
+	"github.com/docker/cli/internal/secretsengine"
+	"github.com/docker/cli/internal/secretsengine/fakeengine"
 	"github.com/moby/moby/client"
 )
 
@@ -31,6 +35,7 @@ type FakeCli struct {
 	contextStore   store.Store
 	currentContext string
 	dockerEndpoint docker.Endpoint
+	secretsEngine  *secretsengine.Provider
 }
 
 // NewFakeCli returns a fake for the command.Cli interface
@@ -48,7 +53,9 @@ func NewFakeCli(apiClient client.APIClient, opts ...func(*FakeCli)) *FakeCli {
 		// Set cli.ConfigFile().Filename to a tempfile to support Save.
 		configfile:     configfile.New(""),
 		currentContext: command.DefaultContextName,
+		secretsEngine:  secretsengine.New(secretsengine.WithClient(fakeengine.New().Client())),
 	}
+	c.useSecretsEngine()
 	for _, opt := range opts {
 		opt(c)
 	}
@@ -73,6 +80,7 @@ func (c *FakeCli) SetOut(out *streams.Out) {
 // SetConfigFile sets the "fake" config file
 func (c *FakeCli) SetConfigFile(configFile *configfile.ConfigFile) {
 	c.configfile = configFile
+	c.useSecretsEngine()
 }
 
 // SetContextStore sets the "fake" context store
@@ -113,6 +121,21 @@ func (c *FakeCli) Err() *streams.Out {
 // In returns the input stream the cli will use
 func (c *FakeCli) In() *streams.In {
 	return c.in
+}
+
+// SetSecretsEngine sets the secrets engine that the config file reads the
+// Docker Hub session from. The default is a [fakeengine.Engine] without a
+// session.
+func (c *FakeCli) SetSecretsEngine(engine *secretsengine.Provider) {
+	c.secretsEngine = engine
+	c.useSecretsEngine()
+}
+
+func (c *FakeCli) useSecretsEngine() {
+	engine := c.secretsEngine
+	c.configfile.AuthConfigLookup = func(registryHostname string) (types.AuthConfig, bool) {
+		return engine.AuthConfig(context.Background(), registryHostname)
+	}
 }
 
 // ConfigFile returns the cli configfile object (to get client configuration)

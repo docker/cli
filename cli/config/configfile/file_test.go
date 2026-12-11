@@ -757,3 +757,59 @@ func TestPluginConfig(t *testing.T) {
 	assert.NilError(t, err)
 	golden.Assert(t, string(cfg), "plugin-config-2.golden")
 }
+
+func TestGetAuthConfigUsesLookup(t *testing.T) {
+	t.Setenv(DockerEnvConfigKey, "")
+	stored := types.AuthConfig{Username: "stored", Password: "stored-password", ServerAddress: "https://index.docker.io/v1/"}
+	looked := types.AuthConfig{Username: "looked-up", Password: "token", ServerAddress: "https://index.docker.io/v1/"}
+
+	cfg := New("")
+	cfg.AuthConfigs["https://index.docker.io/v1/"] = stored
+	cfg.AuthConfigs["registry.example.com"] = types.AuthConfig{Username: "other", Password: "other-password", ServerAddress: "registry.example.com"}
+
+	var asked []string
+	cfg.AuthConfigLookup = func(registryHostname string) (types.AuthConfig, bool) {
+		asked = append(asked, registryHostname)
+		if registryHostname == "https://index.docker.io/v1/" {
+			return looked, true
+		}
+		return types.AuthConfig{}, false
+	}
+
+	authConfig, err := cfg.GetAuthConfig("docker.io")
+	assert.NilError(t, err)
+	assert.Check(t, is.DeepEqual(authConfig, looked))
+
+	authConfig, err = cfg.GetAuthConfig("registry.example.com")
+	assert.NilError(t, err)
+	assert.Check(t, is.Equal(authConfig.Username, "other"))
+	assert.Check(t, is.DeepEqual(asked, []string{"https://index.docker.io/v1/", "registry.example.com"}))
+
+	authConfig, err = cfg.GetCredentialsStore("docker.io").Get("https://index.docker.io/v1/")
+	assert.NilError(t, err)
+	assert.Check(t, is.Equal(authConfig.Username, "stored"))
+
+	all, err := cfg.GetAllCredentials()
+	assert.NilError(t, err)
+	assert.Check(t, is.Equal(all["https://index.docker.io/v1/"].Username, "stored"))
+}
+
+func TestGetAuthConfigEnvTakesPrecedenceOverLookup(t *testing.T) {
+	t.Setenv(DockerEnvConfigKey, `{"auths":{"https://index.docker.io/v1/":{"auth":"ZW52dXNlcjplbnZwYXNz"}}}`)
+
+	cfg := New("")
+	var asked []string
+	cfg.AuthConfigLookup = func(registryHostname string) (types.AuthConfig, bool) {
+		asked = append(asked, registryHostname)
+		return types.AuthConfig{Username: "looked-up", Password: "token", ServerAddress: registryHostname}, true
+	}
+
+	authConfig, err := cfg.GetAuthConfig("docker.io")
+	assert.NilError(t, err)
+	assert.Check(t, is.Equal(authConfig.Username, "envuser"))
+	assert.Check(t, is.Len(asked, 0))
+
+	authConfig, err = cfg.GetAuthConfig("registry.example.com")
+	assert.NilError(t, err)
+	assert.Check(t, is.Equal(authConfig.Username, "looked-up"))
+}

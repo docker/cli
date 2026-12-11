@@ -16,6 +16,7 @@ import (
 
 	"github.com/docker/cli/cli/config"
 	"github.com/docker/cli/cli/config/configfile"
+	"github.com/docker/cli/cli/config/types"
 	dcontext "github.com/docker/cli/cli/context"
 	"github.com/docker/cli/cli/context/docker"
 	"github.com/docker/cli/cli/context/store"
@@ -23,6 +24,7 @@ import (
 	cliflags "github.com/docker/cli/cli/flags"
 	"github.com/docker/cli/cli/streams"
 	"github.com/docker/cli/cli/version"
+	"github.com/docker/cli/internal/secretsengine"
 	dopts "github.com/docker/cli/opts"
 	"github.com/moby/moby/api/types/build"
 	"github.com/moby/moby/client"
@@ -75,6 +77,7 @@ type DockerCli struct {
 	contextStoreConfig *store.Config
 	initTimeout        time.Duration
 	res                telemetryResource
+	secretsEngine      *secretsengine.Provider
 
 	// baseCtx is the base context used for internal operations. In the future
 	// this may be replaced by explicitly passing a context to functions that
@@ -136,9 +139,24 @@ func ShowHelp(err io.Writer) func(*cobra.Command, []string) error {
 func (cli *DockerCli) ConfigFile() *configfile.ConfigFile {
 	// TODO(thaJeztah): when would this happen? Is this only in tests (where cli.Initialize() is not called first?)
 	if cli.configFile == nil {
-		cli.configFile = config.LoadDefaultConfigFile(cli.err)
+		cli.configFile = cli.loadConfigFile()
 	}
 	return cli.configFile
+}
+
+func (cli *DockerCli) loadConfigFile() *configfile.ConfigFile {
+	cfg := config.LoadDefaultConfigFile(cli.err)
+	if cli.secretsEngine == nil {
+		return cfg
+	}
+	cfg.AuthConfigLookup = func(registryHostname string) (types.AuthConfig, bool) {
+		ctx := cli.baseCtx
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		return cli.secretsEngine.AuthConfig(ctx, registryHostname)
+	}
+	return cfg
 }
 
 // ServerInfo returns the server version details for the host this client is
@@ -251,7 +269,7 @@ func (cli *DockerCli) Initialize(opts *cliflags.ClientOptions, ops ...CLIOption)
 	}
 
 	cli.options = opts
-	cli.configFile = config.LoadDefaultConfigFile(cli.err)
+	cli.configFile = cli.loadConfigFile()
 	cli.currentContext = resolveContextName(cli.options, cli.configFile)
 	cli.contextStore = &ContextStoreWithDefault{
 		Store: store.New(config.ContextStoreDir(), *cli.contextStoreConfig),
@@ -591,7 +609,7 @@ func NewDockerCli(ops ...CLIOption) (*DockerCli, error) {
 	)
 	ops = append(defaultOps, ops...)
 
-	cli := &DockerCli{baseCtx: context.Background()}
+	cli := &DockerCli{baseCtx: context.Background(), secretsEngine: secretsengine.New()}
 	for _, op := range ops {
 		if err := op(cli); err != nil {
 			return nil, err

@@ -70,6 +70,21 @@ With Docker Desktop, the credential store is already installed and configured
 for you. Unless you want to change the credential store used by Docker Desktop,
 you can skip the following steps.
 
+#### Secrets engine sign-in
+
+When the Docker secrets engine is running and holds a Docker Hub session,
+commands that send registry credentials, such as `docker pull`, `docker push`,
+`docker run`, `docker service create`, and `docker search`, use that session
+for Docker Hub (`docker.io`) and Docker Hardened Images (`dhi.io`). Signing in
+to Docker Desktop stores this session. The Docker CLI
+uses the secrets engine of Docker Desktop when its socket exists, and the
+standalone secrets engine otherwise.
+
+The session is used before the credential store, credential helpers, and the
+configuration file. Credentials set in the `DOCKER_AUTH_CONFIG` environment
+variable take precedence over the session. If no secrets engine is running, or
+it holds no Docker Hub session, the Docker CLI uses its own credentials.
+
 #### Configure the credential store
 
 You need to specify the credential store in `$HOME/.docker/config.json`

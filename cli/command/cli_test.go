@@ -316,6 +316,23 @@ func TestNewDockerCliAndOperators(t *testing.T) {
 	assert.Equal(t, string(errStream), "error")
 }
 
+func TestConfigFileAuthConfigLookup(t *testing.T) {
+	originalConfigDir := config.Dir()
+	t.Cleanup(func() { config.SetDir(originalConfigDir) })
+	config.SetDir(t.TempDir())
+
+	t.Run("NewDockerCli sets the secrets engine lookup", func(t *testing.T) {
+		cli, err := NewDockerCli()
+		assert.NilError(t, err)
+		assert.Check(t, cli.ConfigFile().AuthConfigLookup != nil)
+	})
+
+	t.Run("a DockerCli without a secrets engine has no lookup", func(t *testing.T) {
+		cli := &DockerCli{}
+		assert.Check(t, cli.ConfigFile().AuthConfigLookup == nil)
+	})
+}
+
 func TestInitializeShouldAlwaysCreateTheContextStore(t *testing.T) {
 	cli, err := NewDockerCli()
 	assert.NilError(t, err)
