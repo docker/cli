@@ -75,6 +75,13 @@ type ConfigFile struct {
 	Plugins              map[string]map[string]string `json:"plugins,omitempty"`
 	Aliases              map[string]string            `json:"aliases,omitempty"`
 	Features             map[string]string            `json:"features,omitempty"`
+
+	// AuthConfigLookup, if set, is asked by [ConfigFile.GetAuthConfig] for the
+	// credentials of a registry before the credential store is read.
+	// Credentials in the DOCKER_AUTH_CONFIG environment variable take
+	// precedence over it. [ConfigFile.GetCredentialsStore] and
+	// [ConfigFile.GetAllCredentials] do not use it.
+	AuthConfigLookup func(registryHostname string) (types.AuthConfig, bool) `json:"-"`
 }
 
 type configEnvAuth struct {
@@ -383,9 +390,27 @@ var newNativeStore = func(configFile *ConfigFile, helperSuffix string) credentia
 	return credentials.NewNativeStore(configFile, helperSuffix)
 }
 
+func envHasAuthConfig(acKey string) bool {
+	envConfig := os.Getenv(DockerEnvConfigKey)
+	if envConfig == "" {
+		return false
+	}
+	authConfigs, err := parseEnvConfig(envConfig)
+	if err != nil {
+		return false
+	}
+	_, ok := authConfigs[acKey]
+	return ok
+}
+
 // GetAuthConfig for a repository from the credential store
 func (c *ConfigFile) GetAuthConfig(registryHostname string) (types.AuthConfig, error) {
 	acKey := getAuthConfigKey(registryHostname)
+	if c.AuthConfigLookup != nil && !envHasAuthConfig(acKey) {
+		if authConfig, ok := c.AuthConfigLookup(acKey); ok {
+			return authConfig, nil
+		}
+	}
 	return c.GetCredentialsStore(acKey).Get(acKey)
 }
 
