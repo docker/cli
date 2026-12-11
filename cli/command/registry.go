@@ -14,6 +14,7 @@ import (
 	"github.com/docker/cli/cli/hints"
 	"github.com/docker/cli/cli/streams"
 	"github.com/docker/cli/internal/prompt"
+	"github.com/docker/cli/internal/registry"
 	"github.com/docker/cli/internal/registryauth"
 	"github.com/docker/cli/internal/tui"
 	registrytypes "github.com/moby/moby/api/types/registry"
@@ -59,6 +60,17 @@ func ResolveAuthConfig(cfg *configfile.ConfigFile, index *registrytypes.IndexInf
 	}
 }
 
+// storedAuthConfig reads the credentials for serverAddress from the
+// credential store. Unlike [configfile.ConfigFile.GetAuthConfig], it never
+// returns credentials from [configfile.ConfigFile.AuthConfigLookup], which
+// "docker login" must not write to the credential store.
+func storedAuthConfig(cfg *configfile.ConfigFile, serverAddress string) (configtypes.AuthConfig, error) {
+	if serverAddress == registry.IndexName || serverAddress == registry.IndexHostname {
+		serverAddress = registry.IndexServer
+	}
+	return cfg.GetCredentialsStore(serverAddress).Get(serverAddress)
+}
+
 // GetDefaultAuthConfig gets the default auth config given a serverAddress
 // If credentials for given serverAddress exists in the credential store, the configuration will be populated with values in it
 func GetDefaultAuthConfig(cfg *configfile.ConfigFile, checkCredStore bool, serverAddress string, isDefaultRegistry bool) (registrytypes.AuthConfig, error) {
@@ -68,7 +80,7 @@ func GetDefaultAuthConfig(cfg *configfile.ConfigFile, checkCredStore bool, serve
 	authCfg := configtypes.AuthConfig{}
 	var err error
 	if checkCredStore {
-		authCfg, err = cfg.GetAuthConfig(serverAddress)
+		authCfg, err = storedAuthConfig(cfg, serverAddress)
 		if err != nil {
 			return registrytypes.AuthConfig{
 				ServerAddress: serverAddress,

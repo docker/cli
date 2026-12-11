@@ -92,3 +92,15 @@ func TestGetDefaultAuthConfig_HelperError(t *testing.T) {
 	assert.Check(t, is.DeepEqual(expectedAuthConfig, authCfg))
 	assert.Check(t, is.ErrorContains(err, "docker-credential-fake-does-not-exist"))
 }
+
+func TestGetDefaultAuthConfigIgnoresAuthConfigLookup(t *testing.T) {
+	cfg := configfile.New(filepath.Join(t.TempDir(), "cli-config.json"))
+	cfg.AuthConfigLookup = func(registryHostname string) (configtypes.AuthConfig, bool) {
+		return configtypes.AuthConfig{Username: "session-user", Password: "session-token", ServerAddress: registryHostname}, true
+	}
+
+	const isDefaultRegistry = true
+	authCfg, err := command.GetDefaultAuthConfig(cfg, true, "https://index.docker.io/v1/", isDefaultRegistry)
+	assert.NilError(t, err)
+	assert.Check(t, is.DeepEqual(authCfg, registry.AuthConfig{ServerAddress: "https://index.docker.io/v1/"}))
+}

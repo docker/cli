@@ -6,7 +6,11 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/docker/cli/internal/secretsengine"
+	"github.com/docker/cli/internal/secretsengine/fakeengine"
 	"github.com/docker/cli/internal/test"
+	"github.com/moby/moby/api/pkg/authconfig"
+	registrytypes "github.com/moby/moby/api/types/registry"
 	"github.com/moby/moby/client"
 	"gotest.tools/v3/assert"
 	is "gotest.tools/v3/assert/cmp"
@@ -87,4 +91,32 @@ func TestNewPullCommandSuccess(t *testing.T) {
 			golden.Assert(t, cli.OutBuffer().String(), fmt.Sprintf("pull-command-success.%s.golden", tc.name))
 		})
 	}
+}
+
+func TestPullSendsSecretsEngineSession(t *testing.T) {
+	engine := fakeengine.New()
+	engine.SignInToHub(t)
+
+	var registryAuth string
+	cli := test.NewFakeCli(&fakeClient{
+		imagePullFunc: func(_ string, options client.ImagePullOptions) (client.ImagePullResponse, error) {
+			registryAuth = options.RegistryAuth
+			return fakeStreamResult{ReadCloser: http.NoBody}, nil
+		},
+	})
+	cli.SetSecretsEngine(secretsengine.New(secretsengine.WithClient(engine.Client())))
+
+	cmd := newPullCommand(cli)
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"image:tag"})
+	assert.NilError(t, cmd.Execute())
+
+	expected, err := authconfig.Encode(registrytypes.AuthConfig{
+		Username:      "hubuser",
+		Password:      fakeengine.HubToken,
+		ServerAddress: "https://index.docker.io/v1/",
+	})
+	assert.NilError(t, err)
+	assert.Check(t, is.Equal(registryAuth, expected))
 }
