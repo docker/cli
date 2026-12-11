@@ -244,6 +244,9 @@ func tryRunPluginHelp(dockerCli command.Cli, ccmd *cobra.Command, cargs []string
 	if err != nil {
 		return err
 	}
+	if !pluginmanager.IsPluginCommand(cmd) {
+		return errdefs.ErrNotFound
+	}
 	helpcmd, err := pluginmanager.PluginRunCommand(dockerCli, cmd.Name(), root)
 	if err != nil {
 		return err
