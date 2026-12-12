@@ -11,7 +11,7 @@ import (
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
 	"gotest.tools/v3/assert"
-	"gotest.tools/v3/assert/cmp"
+	is "gotest.tools/v3/assert/cmp"
 )
 
 func TestInspectIPAMConfigFormatting(t *testing.T) {
@@ -56,26 +56,26 @@ func TestInspectIPAMConfigFormatting(t *testing.T) {
 
 	t.Run("unset IPRange renders empty", func(t *testing.T) {
 		got := run(t, "{{.IPAM.Config}}", netip.Prefix{})
-		assert.Check(t, cmp.Equal(got, "[{172.20.0.0/16  172.20.0.1 map[]}]\n"))
+		assert.Check(t, is.Equal(got, "[{172.20.0.0/16  172.20.0.1 map[]}]\n"))
 	})
 
 	t.Run("set IPRange still renders", func(t *testing.T) {
 		got := run(t, "{{.IPAM.Config}}", ipRange)
-		assert.Check(t, cmp.Equal(got, "[{172.20.0.0/16 172.20.1.0/24 172.20.0.1 map[]}]\n"))
+		assert.Check(t, is.Equal(got, "[{172.20.0.0/16 172.20.1.0/24 172.20.0.1 map[]}]\n"))
 	})
 
 	t.Run("json template unchanged for unset IPRange", func(t *testing.T) {
 		got := run(t, "{{json .IPAM.Config}}", netip.Prefix{})
-		assert.Check(t, cmp.Equal(got, "[{\"Subnet\":\"172.20.0.0/16\",\"Gateway\":\"172.20.0.1\"}]\n"))
+		assert.Check(t, is.Equal(got, "[{\"Subnet\":\"172.20.0.0/16\",\"Gateway\":\"172.20.0.1\"}]\n"))
 	})
 
 	t.Run("json template unchanged for set IPRange", func(t *testing.T) {
 		got := run(t, "{{json .IPAM.Config}}", ipRange)
-		assert.Check(t, cmp.Equal(got, "[{\"Subnet\":\"172.20.0.0/16\",\"IPRange\":\"172.20.1.0/24\",\"Gateway\":\"172.20.0.1\"}]\n"))
+		assert.Check(t, is.Equal(got, "[{\"Subnet\":\"172.20.0.0/16\",\"IPRange\":\"172.20.1.0/24\",\"Gateway\":\"172.20.0.1\"}]\n"))
 	})
 
 	t.Run("other template fields still accessible", func(t *testing.T) {
 		got := run(t, "{{.Name}}|{{.IPAM.Driver}}|{{.IPAM.Options}}", netip.Prefix{})
-		assert.Check(t, cmp.Equal(got, "test_net|default|map[foo:bar]\n"))
+		assert.Check(t, is.Equal(got, "test_net|default|map[foo:bar]\n"))
 	})
 }
