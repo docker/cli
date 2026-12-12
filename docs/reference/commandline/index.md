@@ -33,7 +33,6 @@ read the [`dockerd`](https://docs.docker.com/reference/cli/dockerd/) reference p
 | Command                           | Description                                                     |
 | :-------------------------------- | :-------------------------------------------------------------- |
 | [image build](image_build.md)     | Build an image from a Dockerfile                                |
-| [image commit](image_commit.md)   | Create a new image from a container's changes                   |
 | [image history](image_history.md) | Show the history of an image                                    |
 | [image import](image_import.md)   | Import the contents from a tarball to create a filesystem image |
 | [image load](image_load.md)       | Load an image from a tar archive or STDIN                       |
@@ -48,6 +47,7 @@ read the [`dockerd`](https://docs.docker.com/reference/cli/dockerd/) reference p
 | Command                                   | Description                                                     |
 | :---------------------------------------- | :-------------------------------------------------------------- |
 | [container attach](container_attach.md)   | Attach to a running container                                   |
+| [container commit](container_commit.md)   | Create a new image from a container's changes                   |
 | [container cp](container_cp.md)           | Copy files/folders from a container to a HOSTDIR or to STDOUT   |
 | [container create](container_create.md)   | Create a new container                                          |
 | [container diff](container_diff.md)       | Inspect changes on a container's filesystem                     |
