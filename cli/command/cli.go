@@ -579,9 +579,9 @@ type ServerInfo struct {
 	SwarmStatus *client.SwarmStatus
 }
 
-// NewDockerCli returns a DockerCli instance with all operators applied on it.
-// It applies by default the standard streams, and the content trust from
-// environment.
+// NewDockerCli creates a new [DockerCli] with the given options applied.
+// By default, it configures the context store, standard streams, and
+// user agent. The provided options are applied after the defaults.
 func NewDockerCli(ops ...CLIOption) (*DockerCli, error) {
 	defaultOps := make([]CLIOption, 0, 3+len(ops))
 	defaultOps = append(defaultOps,
