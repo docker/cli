@@ -15,7 +15,6 @@
 package clidocstool
 
 import (
-	"bytes"
 	"fmt"
 	"log"
 	"os"
@@ -23,11 +22,15 @@ import (
 	"regexp"
 	"strings"
 	"text/tabwriter"
-	"text/template"
 
 	"github.com/docker/cli-docs-tool/annotation"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+)
+
+const (
+	genStartMarker = "<!---MARKER_GEN_START-->"
+	genEndMarker   = "<!---MARKER_GEN_END-->"
 )
 
 var (
@@ -78,59 +81,41 @@ func (c *Client) GenMarkdownTree(cmd *cobra.Command) error {
 		}
 	}
 
-	if !fileExists(sourcePath) {
-		var icBuf bytes.Buffer
-		icTpl, err := template.New("ic").Option("missingkey=error").Parse(`# {{ .Command }}
+	info, err := os.Stat(sourcePath)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
 
-<!---MARKER_GEN_START-->
-<!---MARKER_GEN_END-->
-
-`)
+	var source string
+	var mode os.FileMode
+	if info != nil && !info.IsDir() {
+		content, err := os.ReadFile(sourcePath)
 		if err != nil {
 			return err
 		}
-		if err = icTpl.Execute(&icBuf, struct {
-			Command string
-		}{
-			Command: cmd.CommandPath(),
-		}); err != nil {
-			return err
-		}
-		if err = os.WriteFile(targetPath, icBuf.Bytes(), 0o644); err != nil {
-			return err
-		}
-	} else if err := copyFile(sourcePath, targetPath); err != nil {
-		return err
+		source = string(content)
+		mode = 0o600
+	} else {
+		mode = 0o644
+		source = "# " + cmd.CommandPath() + "\n\n" + genStartMarker + "\n" + genEndMarker + "\n\n"
 	}
 
-	content, err := os.ReadFile(targetPath)
-	if err != nil {
-		return err
-	}
-
-	cs := string(content)
-
-	start := strings.Index(cs, "<!---MARKER_GEN_START-->")
-	end := strings.Index(cs, "<!---MARKER_GEN_END-->")
-
-	if start == -1 {
+	before, rest, ok := strings.Cut(source, genStartMarker)
+	if !ok {
 		return fmt.Errorf("no start marker in %s", mdFile)
 	}
-	if end == -1 {
-		return fmt.Errorf("no end marker in %s", mdFile)
+	_, after, ok := strings.Cut(rest, genEndMarker)
+	if !ok {
+		return fmt.Errorf("no end marker after the start marker in %s", mdFile)
 	}
 
-	out, err := mdCmdOutput(cmd, cs)
+	out, err := mdCmdOutput(cmd, source)
 	if err != nil {
 		return err
 	}
-	cont := cs[:start] + "<!---MARKER_GEN_START-->" + "\n" + out + "\n" + cs[end:]
+	cont := before + genStartMarker + "\n" + out + "\n" + genEndMarker + after
 
-	fi, err := os.Stat(targetPath)
-	if err != nil {
-		return err
-	}
-	if err = os.WriteFile(targetPath, []byte(cont), fi.Mode()); err != nil {
+	if err := os.WriteFile(targetPath, []byte(cont), mode); err != nil {
 		return fmt.Errorf("failed to write %s: %w", targetPath, err)
 	}
 
