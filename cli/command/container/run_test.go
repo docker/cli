@@ -11,6 +11,7 @@ import (
 
 	"github.com/creack/pty"
 	"github.com/docker/cli/cli"
+	"github.com/docker/cli/cli/config/configfile"
 	"github.com/docker/cli/cli/streams"
 	"github.com/docker/cli/internal/test"
 	"github.com/moby/moby/api/types"
@@ -25,6 +26,7 @@ func TestRunValidateFlags(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		args        []string
+		configFile  *configfile.ConfigFile
 		expectedErr string
 	}{
 		{
@@ -37,9 +39,19 @@ func TestRunValidateFlags(t *testing.T) {
 			args:        []string{"--detach-keys", "shift-a", "myimage"},
 			expectedErr: "invalid detach keys (shift-a):",
 		},
+		{
+			name:        "with invalid detachKeys in config file",
+			args:        []string{"myimage"},
+			configFile:  &configfile.ConfigFile{DetachKeys: "shift-a"},
+			expectedErr: "invalid detach keys (shift-a):",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := newRunCommand(test.NewFakeCli(&fakeClient{}))
+			fakeCLI := test.NewFakeCli(&fakeClient{})
+			if tc.configFile != nil {
+				fakeCLI.SetConfigFile(tc.configFile)
+			}
+			cmd := newRunCommand(fakeCLI)
 			cmd.SetOut(io.Discard)
 			cmd.SetErr(io.Discard)
 			cmd.SetArgs(tc.args)

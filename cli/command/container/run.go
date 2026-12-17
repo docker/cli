@@ -141,7 +141,7 @@ func runContainer(ctx context.Context, dockerCli command.Cli, runOpts *runOption
 	if detachKeys == "" {
 		detachKeys = dockerCli.ConfigFile().DetachKeys
 	}
-	if err := validateDetachKeys(runOpts.detachKeys); err != nil {
+	if err := validateDetachKeys(detachKeys); err != nil {
 		return err
 	}
 
