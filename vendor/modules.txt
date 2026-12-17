@@ -213,8 +213,8 @@ github.com/moby/swarmkit/v2/api/deepcopy
 github.com/moby/swarmkit/v2/api/defaults
 github.com/moby/swarmkit/v2/manager/raftselector
 github.com/moby/swarmkit/v2/protobuf/plugin
-# github.com/moby/sys/atomicwriter v0.1.0
-## explicit; go 1.18
+# github.com/moby/sys/atomicwriter v0.2.0
+## explicit; go 1.24.0
 github.com/moby/sys/atomicwriter
 # github.com/moby/sys/capability v0.5.0
 ## explicit; go 1.24
