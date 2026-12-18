@@ -15,6 +15,7 @@ import (
 
 	"github.com/distribution/reference"
 	"github.com/docker/cli/cli/command"
+	"github.com/docker/cli/cli/compose/convert"
 	"github.com/docker/cli/cli/compose/loader"
 	"github.com/docker/cli/cli/compose/schema"
 	composetypes "github.com/docker/cli/cli/compose/types"
@@ -42,6 +43,16 @@ func loadComposeFile(streams command.Streams, opts deployOptions) (*composetypes
 	if len(unsupportedProperties) > 0 {
 		_, _ = fmt.Fprintf(streams.Err(), "Ignoring unsupported options: %s\n\n",
 			strings.Join(unsupportedProperties, ", "))
+	}
+
+	for _, svc := range config.Services {
+		_, unsupported, err := convert.ParseSecurityOpts(svc.SecurityOpt)
+		if err != nil {
+			return nil, fmt.Errorf("service %s: %w", svc.Name, err)
+		}
+		if unsupported {
+			_, _ = fmt.Fprintf(streams.Err(), "Ignoring unsupported security_opt entries for service %q\n", svc.Name)
+		}
 	}
 
 	deprecatedProperties := loader.GetDeprecatedProperties(dicts...)

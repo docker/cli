@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/docker/cli/cli/compose/loader"
 	composetypes "github.com/docker/cli/cli/compose/types"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/moby/moby/api/types/container"
@@ -433,6 +434,51 @@ func TestConvertCredentialSpec(t *testing.T) {
 				assert.NilError(t, err)
 			}
 			assert.DeepEqual(t, swarmSpec, tc.out)
+		})
+	}
+}
+
+func TestConvertServiceNoNewPrivileges(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		options string
+		enabled bool
+		wantErr bool
+	}{
+		{name: "absent", options: "[]"},
+		{name: "bare", options: "[no-new-privileges]", enabled: true},
+		{name: "equals", options: "[no-new-privileges=TRUE]", enabled: true},
+		{name: "colon", options: "[no-new-privileges:1]", enabled: true},
+		{name: "mixed", options: "[no-new-privileges, apparmor=example]", enabled: true},
+		{name: "explicit false", options: "[no-new-privileges=false]"},
+		{name: "last setting wins", options: "[no-new-privileges, no-new-privileges:0]"},
+		{name: "invalid", options: "[no-new-privileges=maybe]", wantErr: true},
+		{name: "empty", options: "[no-new-privileges=]", wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dict, err := loader.ParseYAML([]byte(`version: "3.8"
+services:
+  app:
+    image: example
+    credential_spec:
+      file: credentials.json
+    security_opt: ` + tc.options))
+			assert.NilError(t, err)
+			cfg, err := loader.Load(composetypes.ConfigDetails{
+				Version:     "3.8",
+				ConfigFiles: []composetypes.ConfigFile{{Config: dict}},
+			})
+			assert.NilError(t, err)
+			spec, err := Service(NewNamespace("test"), cfg.Services[0], nil, nil, nil, nil)
+			if tc.wantErr {
+				assert.ErrorContains(t, err, "no-new-privileges requires a boolean value")
+				return
+			}
+			assert.NilError(t, err)
+			assert.DeepEqual(t, spec.TaskTemplate.ContainerSpec.Privileges, &swarm.Privileges{
+				NoNewPrivileges: tc.enabled,
+				CredentialSpec:  &swarm.CredentialSpec{File: "credentials.json"},
+			})
 		})
 	}
 }
