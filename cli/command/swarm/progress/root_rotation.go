@@ -61,6 +61,8 @@ func RootRotationProgress(ctx context.Context, apiClient client.APIClient, progr
 		done = updateProgress(progressOut, info.Swarm.ClusterInfo.TLSInfo, res.Items, info.Swarm.ClusterInfo.RootRotationInProgress)
 
 		select {
+		case <-ctx.Done():
+			return ctx.Err()
 		case <-time.After(200 * time.Millisecond):
 		case <-sigint:
 			if !done {
