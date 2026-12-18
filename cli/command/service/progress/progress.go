@@ -202,6 +202,8 @@ func ServiceProgress(ctx context.Context, apiClient client.APIClient, serviceID 
 		}
 
 		select {
+		case <-ctx.Done():
+			return ctx.Err()
 		case <-time.After(200 * time.Millisecond):
 		case <-sigint:
 			if !converged {
