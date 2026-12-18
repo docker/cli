@@ -164,6 +164,12 @@ func TestParseExecErrors(t *testing.T) {
 		assert.Check(t, is.ErrorContains(err, "invalid detach keys (shift-a):"))
 		assert.Check(t, is.Nil(execConfig))
 	})
+	t.Run("invalid detach keys in config file", func(t *testing.T) {
+		execOpts := withDefaultOpts(ExecOptions{})
+		execConfig, err := parseExec(execOpts, &configfile.ConfigFile{DetachKeys: "shift-a"})
+		assert.Check(t, is.ErrorContains(err, "invalid detach keys (shift-a):"))
+		assert.Check(t, is.Nil(execConfig))
+	})
 }
 
 func TestRunExec(t *testing.T) {
