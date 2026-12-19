@@ -151,16 +151,21 @@ func TestContextWriteReturnsOutputError(t *testing.T) {
 	}
 }
 
+// TestContextWriteKeepsPartialTableHeader verifies that partial headers are
+// preserved when a template executes successfully for rows but fails for headers.
 func TestContextWriteKeepsPartialTableHeader(t *testing.T) {
 	sub := fakeSubContext{Name: "test-container"}
 	var output bytes.Buffer
 	ctx := Context{
-		Format: "table {{.Name}} {{slice .Name 0 5}}",
+		// This template should fail when rendering headers but succeed when
+		// rendering rows (the header function for index returns a string
+		// instead of a byte, causing eq to fail due to incompatible types).
+		Format: `table {{.Name}} {{eq (index .Name 5) 99}}`, // 99 == 'c', the byte at index 5 of "test-container"
 		Output: &output,
 	}
 	err := ctx.Write(sub, func(write func(SubContext) error) error {
 		return write(sub)
 	})
 	assert.NilError(t, err)
-	assert.Equal(t, output.String(), "NAME \ntest-container test-\n")
+	assert.Equal(t, output.String(), "NAME \ntest-container true\n")
 }
