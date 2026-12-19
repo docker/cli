@@ -98,10 +98,8 @@ Repeating the example above, but this time with the `-i` and `-t` options set;
 $ docker run -dit --name topdemo2 alpine /usr/bin/top -b
 ```
 
-Now, when attaching to the container, and pressing the `CTRL-p CTRL-q` ("read
-escape sequence"), the Docker CLI is handling the detach sequence, and the
-`attach` command is detached from the container. Checking the container's status
-with `docker ps` shows that the container is still running in the background:
+Press `CTRL-p CTRL-q` to detach. The `docker attach` command exits with status
+`0`, and `docker ps` shows that the container is still running in the background.
 
 ```console
 $ docker attach topdemo2
@@ -111,7 +109,9 @@ CPU:   0% usr   0% sys   0% nic  99% idle   0% io   0% irq   0% sirq
 Load average: 0.12 0.12 0.05 1/594 6
   PID  PPID USER     STAT   VSZ %VSZ CPU %CPU COMMAND
     1     0 root     R     1700   0%   3   0% top -b
-read escape sequence
+
+$ echo $?
+0
 
 $ docker ps -a --filter name=topdemo2
 
