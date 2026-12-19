@@ -193,17 +193,6 @@ func ValidateIPAddress(val string) (string, error) {
 	return "", fmt.Errorf("IP address is not correctly formatted: %s", val)
 }
 
-// ValidateMACAddress validates a MAC address.
-//
-// Deprecated: use [net.ParseMAC]. This function will be removed in the next release.
-func ValidateMACAddress(val string) (string, error) {
-	_, err := net.ParseMAC(strings.TrimSpace(val))
-	if err != nil {
-		return "", err
-	}
-	return val, nil
-}
-
 // ValidateDNSSearch validates domain for resolvconf search configuration.
 // A zero length domain is represented by a dot (.).
 func ValidateDNSSearch(val string) (string, error) {
