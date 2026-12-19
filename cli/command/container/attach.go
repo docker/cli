@@ -69,7 +69,7 @@ func newAttachCommand(dockerCLI command.Cli) *cobra.Command {
 }
 
 // RunAttach executes an `attach` command
-func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, opts *AttachOptions) error {
+func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, opts *AttachOptions) error { //nolint:gocyclo
 	detachKeys := opts.DetachKeys
 	if detachKeys == "" {
 		detachKeys = dockerCLI.ConfigFile().DetachKeys
@@ -89,20 +89,15 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 		return err
 	}
 
-	if err := dockerCLI.In().CheckTty(!opts.NoStdin, c.Config.Tty); err != nil {
-		return err
-	}
-
-	options := client.ContainerAttachOptions{
-		Stream:     true,
-		Stdin:      !opts.NoStdin && c.Config.OpenStdin,
-		Stdout:     true,
-		Stderr:     true,
-		DetachKeys: detachKeys,
+	attachStdin := !opts.NoStdin && c.Config.OpenStdin
+	if attachStdin {
+		if c.Config.Tty && !dockerCLI.In().IsTerminal() {
+			return errors.New("cannot attach stdin to a TTY-enabled container because stdin is not a terminal")
+		}
 	}
 
 	var in io.ReadCloser
-	if options.Stdin {
+	if attachStdin {
 		in = dockerCLI.In()
 	}
 
@@ -117,7 +112,13 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 		defer signal.StopCatch(sigc)
 	}
 
-	res, err := apiClient.ContainerAttach(ctx, containerID, options)
+	res, err := apiClient.ContainerAttach(ctx, containerID, client.ContainerAttachOptions{
+		Stream:     true,
+		Stdin:      attachStdin,
+		Stdout:     true,
+		Stderr:     true,
+		DetachKeys: detachKeys,
+	})
 	if err != nil {
 		return err
 	}
@@ -147,7 +148,7 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 		errorStream:  dockerCLI.Err(),
 		resp:         res.HijackedResponse,
 		tty:          c.Config.Tty,
-		detachKeys:   options.DetachKeys,
+		detachKeys:   detachKeys,
 	}
 
 	// if the context was canceled, this was likely intentional and we shouldn't return an error
