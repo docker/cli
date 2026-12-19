@@ -96,16 +96,8 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 		}
 	}
 
-	options := client.ContainerAttachOptions{
-		Stream:     true,
-		Stdin:      attachStdin,
-		Stdout:     true,
-		Stderr:     true,
-		DetachKeys: detachKeys,
-	}
-
 	var in io.ReadCloser
-	if options.Stdin {
+	if attachStdin {
 		in = dockerCLI.In()
 	}
 
@@ -120,7 +112,13 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 		defer signal.StopCatch(sigc)
 	}
 
-	res, err := apiClient.ContainerAttach(ctx, containerID, options)
+	res, err := apiClient.ContainerAttach(ctx, containerID, client.ContainerAttachOptions{
+		Stream:     true,
+		Stdin:      attachStdin,
+		Stdout:     true,
+		Stderr:     true,
+		DetachKeys: detachKeys,
+	})
 	if err != nil {
 		return err
 	}
@@ -150,7 +148,7 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 		errorStream:  dockerCLI.Err(),
 		resp:         res.HijackedResponse,
 		tty:          c.Config.Tty,
-		detachKeys:   options.DetachKeys,
+		detachKeys:   detachKeys,
 	}
 
 	// if the context was canceled, this was likely intentional and we shouldn't return an error
