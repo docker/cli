@@ -89,13 +89,14 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 		return err
 	}
 
-	if err := dockerCLI.In().CheckTty(!opts.NoStdin, c.Config.Tty); err != nil {
+	attachStdin := !opts.NoStdin && c.Config.OpenStdin
+	if err := dockerCLI.In().CheckTty(attachStdin, c.Config.Tty); err != nil {
 		return err
 	}
 
 	options := client.ContainerAttachOptions{
 		Stream:     true,
-		Stdin:      !opts.NoStdin && c.Config.OpenStdin,
+		Stdin:      attachStdin,
 		Stdout:     true,
 		Stderr:     true,
 		DetachKeys: detachKeys,
