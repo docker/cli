@@ -2,6 +2,7 @@ package container
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"runtime"
@@ -178,8 +179,10 @@ func (h *hijackedIOStreamer) beginInputStream(restoreInput func()) (doneC <-chan
 
 			logrus.Debug("[hijack] End of stdin")
 
-			if _, ok := err.(term.EscapeError); ok {
-				detached <- err
+			// TCPConn.ReadFrom wraps the escape error in a net.OpError.
+			var escapeErr term.EscapeError
+			if errors.As(err, &escapeErr) {
+				detached <- escapeErr
 				return
 			}
 

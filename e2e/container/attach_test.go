@@ -11,8 +11,10 @@ import (
 
 	"github.com/creack/pty"
 	"github.com/docker/cli/e2e/internal/fixtures"
+	"github.com/moby/term"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/icmd"
+	"gotest.tools/v3/poll"
 	"gotest.tools/v3/skip"
 )
 
@@ -29,6 +31,43 @@ func TestAttachExitCode(t *testing.T) {
 
 func withStdinNewline(cmd *icmd.Cmd) {
 	cmd.Stdin = strings.NewReader("\n")
+}
+
+// Regression test for https://github.com/docker/cli/issues/7607
+func TestAttachDetach(t *testing.T) {
+	result := icmd.RunCommand("docker", "run", "--rm", "-dit", fixtures.AlpineImage, "sleep", "30")
+	result.Assert(t, icmd.Success)
+	containerID := strings.TrimSpace(result.Stdout())
+	defer icmd.RunCommand("docker", "rm", "-f", containerID)
+
+	p, tty, err := pty.Open()
+	assert.NilError(t, err)
+	defer p.Close()
+	defer tty.Close()
+	initial, err := term.SaveState(tty.Fd())
+	assert.NilError(t, err)
+
+	attach := icmd.StartCmd(icmd.Command("docker", "attach", containerID), icmd.WithStdin(tty))
+	assert.NilError(t, attach.Error)
+	// Wait for raw mode so the terminal doesn't consume Ctrl+Q as flow control.
+	poll.WaitOn(t, func(poll.LogT) poll.Result {
+		state, err := term.SaveState(tty.Fd())
+		if err != nil {
+			return poll.Error(err)
+		}
+		if *state == *initial {
+			return poll.Continue("waiting for docker attach to enter raw mode")
+		}
+		return poll.Success()
+	})
+	_, err = p.Write([]byte{16, 17}) // Ctrl+P, Ctrl+Q
+	assert.NilError(t, err)
+	icmd.WaitOnCmd(10*time.Second, attach).Assert(t, icmd.Expected{Err: icmd.None})
+
+	restored, err := term.SaveState(tty.Fd())
+	assert.NilError(t, err)
+	assert.Equal(t, *restored, *initial)
+	icmd.RunCommand("docker", "inspect", "-f", "{{.State.Running}}", containerID).Assert(t, icmd.Expected{Out: "true"})
 }
 
 // Regression test for https://github.com/docker/cli/issues/5294
