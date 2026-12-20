@@ -11,6 +11,9 @@ tool (
 	golang.org/x/mod/modfile // for module compatibility check
 )
 
+// FIXME(thaJeztah): testing https://github.com/spf13/pflag/pull/573 (update_bool_flags branch)
+replace github.com/spf13/pflag => github.com/thaJeztah/pflag v1.0.3-0.20261220145425-2cce7b8d973f
+
 require (
 	dario.cat/mergo v1.0.2
 	github.com/containerd/errdefs v1.0.0

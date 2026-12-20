@@ -175,7 +175,7 @@ type NormalizedName string
 type FlagSet struct {
 	// Usage is the function called when an error occurs while parsing flags.
 	// The field is a function (not a method) that may be changed to point to
-	// a custom error handler.
+	// a custom error handler. By default, it prints the default usage message.
 	Usage func()
 
 	// SortFlags is used to indicate, if user wants to have sorted flags in
@@ -732,6 +732,7 @@ func wrap(i, w int, s string) string {
 	// space between indent i and end of line width w into which
 	// we should wrap the text.
 	wrap := w - i
+	indent := i
 
 	var r, l string
 
@@ -742,9 +743,11 @@ func wrap(i, w int, s string) string {
 		wrap = w - i
 		r += "\n" + strings.Repeat(" ", i)
 	}
-	// If still not enough space then don't even try to wrap.
+	// If still not enough space then don't even try to wrap. The
+	// first line stays where the caller put it, so keep the
+	// original indent for the rest.
 	if wrap < 24 {
-		return strings.ReplaceAll(s, "\n", r)
+		return strings.ReplaceAll(s, "\n", "\n"+strings.Repeat(" ", indent))
 	}
 
 	// Try to avoid short orphan words on the final line, by
@@ -792,7 +795,9 @@ func (f *FlagSet) FlagUsagesWrapped(cols int) string {
 
 		varname, usage := UnquoteUsage(flag)
 		if isNoOptBoolValue(flag.Value) && flag.Value.Type() == "bool" {
-			line += "[=true|false]"
+			if flag.DefValue == "true" {
+				line += "[=false]"
+			}
 		} else if varname != "" {
 			line += " " + varname
 		}
@@ -1237,6 +1242,10 @@ func (f *FlagSet) parseShortArg(s string, args []string, fn parseFunc) (a []stri
 
 				errUnknownFlagAll.UnknownFlags = errUnknownFlagAll.UnknownFlags +
 					errUnknownFlag.UnknownFlags
+				if !f.interspersed {
+					errUnknownFlagAll.UnknownFlags += shorthands
+					break
+				}
 				err = nil
 			} else {
 				return
@@ -1278,6 +1287,10 @@ func (f *FlagSet) parseArgs(args []string, fn parseFunc) (err error) {
 			if errUnknownFlag, ok := err.(*unknownFlagError); ok { //nolint:errorlint
 				// this means f.ParseErrorsAllowlist.UnknownFlagsHandling is set to UnknownFlagsHandlingPassUnknownToArgs
 				f.args = append(f.args, errUnknownFlag.UnknownFlags)
+				if !f.interspersed {
+					f.args = append(f.args, args...)
+					return nil
+				}
 				err = nil
 			} else {
 				return
@@ -1300,6 +1313,7 @@ func (f *FlagSet) Parse(arguments []string) error {
 	f.parsed = true
 
 	f.args = make([]string, 0, len(arguments))
+	f.argsLenAtDash = -1
 
 	if len(arguments) == 0 {
 		return nil
@@ -1337,6 +1351,7 @@ type parseFunc func(flag *Flag, name, value string) error
 func (f *FlagSet) ParseAll(arguments []string, fn func(flag *Flag, value string) error) error {
 	f.parsed = true
 	f.args = make([]string, 0, len(arguments))
+	f.argsLenAtDash = -1
 
 	set := func(flag *Flag, _, value string) error {
 		return fn(flag, value)
@@ -1394,7 +1409,8 @@ func Parsed() bool {
 var CommandLine = NewFlagSet(os.Args[0], ExitOnError)
 
 // NewFlagSet returns a new, empty flag set with the specified name,
-// error handling property and SortFlags set to true.
+// error handling property, SortFlags set to true, and Usage set to
+// print the default usage message.
 func NewFlagSet(name string, errorHandling ErrorHandling) *FlagSet {
 	f := &FlagSet{
 		name:          name,
@@ -1403,6 +1419,7 @@ func NewFlagSet(name string, errorHandling ErrorHandling) *FlagSet {
 		interspersed:  true,
 		SortFlags:     true,
 	}
+	f.Usage = func() { defaultUsage(f) }
 	return f
 }
 
@@ -1413,9 +1430,11 @@ func (f *FlagSet) SetInterspersed(interspersed bool) {
 
 // Init sets the name and error handling property for a flag set.
 // By default, the zero FlagSet uses an empty name and the
-// ContinueOnError error handling policy.
+// ContinueOnError error handling policy. It also sets Usage to
+// print the default usage message.
 func (f *FlagSet) Init(name string, errorHandling ErrorHandling) {
 	f.name = name
 	f.errorHandling = errorHandling
 	f.argsLenAtDash = -1
+	f.Usage = func() { defaultUsage(f) }
 }
