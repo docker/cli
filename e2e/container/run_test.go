@@ -55,8 +55,10 @@ func TestRunAttach(t *testing.T) {
 			d := bytes.Buffer{}
 			c.Stdout = &d
 			c.Stderr = &d
-			_, err := pty.Start(c)
+			ptmx, err := pty.Start(c)
 			assert.NilError(t, err)
+			// Keep the PTY open until docker exits to avoid sending it SIGHUP.
+			defer ptmx.Close()
 
 			done := make(chan error)
 			go func() {
