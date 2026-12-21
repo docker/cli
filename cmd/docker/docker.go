@@ -26,6 +26,7 @@ import (
 	"github.com/docker/cli/cli-plugins/socket"
 	"github.com/docker/cli/cli/command"
 	"github.com/docker/cli/cli/command/commands"
+	"github.com/docker/cli/cli/config"
 	"github.com/docker/cli/cli/debug"
 	cliflags "github.com/docker/cli/cli/flags"
 	"github.com/docker/cli/cli/version"
@@ -200,28 +201,28 @@ func newDockerCommand(dockerCli *command.DockerCli) *cli.TopLevelCommand {
 	return cli.NewTopLevelCommand(cmd, dockerCli, opts, cmd.Flags())
 }
 
-func setFlagErrorFunc(dockerCli command.Cli, cmd *cobra.Command) {
+func setFlagErrorFunc(dockerCLI versionDetails, cmd *cobra.Command) {
 	// When invoking `docker stack --nonsense`, we need to make sure FlagErrorFunc return appropriate
 	// output if the feature is not supported.
 	// As above cli.SetupRootCommand(cmd) have already setup the FlagErrorFunc, we will add a pre-check before the FlagErrorFunc
 	// is called.
 	flagErrorFunc := cmd.FlagErrorFunc()
 	cmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
-		if err := isSupported(cmd, dockerCli); err != nil {
+		if err := isSupported(cmd, dockerCLI); err != nil {
 			return err
 		}
 		return flagErrorFunc(cmd, err)
 	})
 }
 
-func setupHelpCommand(dockerCli command.Cli, rootCmd, helpCmd *cobra.Command) {
+func setupHelpCommand(dockerCLI config.Provider, rootCmd, helpCmd *cobra.Command) {
 	origRun := helpCmd.Run
 	origRunE := helpCmd.RunE
 
 	helpCmd.Run = nil
 	helpCmd.RunE = func(c *cobra.Command, args []string) error {
 		if len(args) > 0 {
-			helpcmd, err := pluginmanager.PluginRunCommand(dockerCli, args[0], rootCmd)
+			helpcmd, err := pluginmanager.PluginRunCommand(dockerCLI, args[0], rootCmd)
 			if err == nil {
 				return helpcmd.Run()
 			}
@@ -237,7 +238,7 @@ func setupHelpCommand(dockerCli command.Cli, rootCmd, helpCmd *cobra.Command) {
 	}
 }
 
-func tryRunPluginHelp(dockerCli command.Cli, ccmd *cobra.Command, cargs []string) error {
+func tryRunPluginHelp(dockerCLI config.Provider, ccmd *cobra.Command, cargs []string) error {
 	root := ccmd.Root()
 
 	cmd, _, err := root.Traverse(cargs)
@@ -247,7 +248,7 @@ func tryRunPluginHelp(dockerCli command.Cli, ccmd *cobra.Command, cargs []string
 	if !pluginmanager.IsPluginCommand(cmd) {
 		return errdefs.ErrNotFound
 	}
-	helpcmd, err := pluginmanager.PluginRunCommand(dockerCli, cmd.Name(), root)
+	helpcmd, err := pluginmanager.PluginRunCommand(dockerCLI, cmd.Name(), root)
 	if err != nil {
 		return err
 	}
