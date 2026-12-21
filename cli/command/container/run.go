@@ -264,9 +264,9 @@ func runContainer(ctx context.Context, dockerCli command.Cli, runOpts *runOption
 }
 
 func attachContainer(ctx context.Context, dockerCli command.Cli, containerID string, errCh *chan error, config *container.Config, options client.ContainerAttachOptions) (func(), error) {
-	resp, errAttach := dockerCli.Client().ContainerAttach(ctx, containerID, options)
-	if errAttach != nil {
-		return nil, errAttach
+	resp, err := dockerCli.Client().ContainerAttach(ctx, containerID, options)
+	if err != nil {
+		return nil, err
 	}
 
 	var (
@@ -302,10 +302,7 @@ func attachContainer(ctx context.Context, dockerCli command.Cli, containerID str
 				detachKeys:   options.DetachKeys,
 			}
 
-			if errHijack := streamer.stream(ctx); errHijack != nil {
-				return errHijack
-			}
-			return errAttach
+			return streamer.stream(ctx)
 		}()
 	}()
 	return resp.HijackedResponse.Close, nil

@@ -118,9 +118,9 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 			in = dockerCli.In()
 		}
 
-		resp, errAttach := dockerCli.Client().ContainerAttach(ctx, c.Container.ID, options)
-		if errAttach != nil {
-			return errAttach
+		resp, err := dockerCli.Client().ContainerAttach(ctx, c.Container.ID, options)
+		if err != nil {
+			return err
 		}
 		defer resp.HijackedResponse.Close()
 
@@ -138,11 +138,7 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 					detachKeys:   options.DetachKeys,
 				}
 
-				errHijack := streamer.stream(ctx)
-				if errHijack == nil {
-					return errAttach
-				}
-				return errHijack
+				return streamer.stream(ctx)
 			}()
 		}()
 
