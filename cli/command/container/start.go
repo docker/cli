@@ -124,22 +124,20 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 		}
 		defer resp.HijackedResponse.Close()
 
-		cErr := make(chan error, 1)
+		errCh := make(chan error, 1)
 
 		go func() {
-			cErr <- func() error {
-				streamer := hijackedIOStreamer{
-					streams:      dockerCli,
-					inputStream:  in,
-					outputStream: dockerCli.Out(),
-					errorStream:  dockerCli.Err(),
-					resp:         resp.HijackedResponse,
-					tty:          c.Container.Config.Tty,
-					detachKeys:   options.DetachKeys,
-				}
+			streamer := hijackedIOStreamer{
+				streams:      dockerCli,
+				inputStream:  in,
+				outputStream: dockerCli.Out(),
+				errorStream:  dockerCli.Err(),
+				resp:         resp.HijackedResponse,
+				tty:          c.Container.Config.Tty,
+				detachKeys:   options.DetachKeys,
+			}
 
-				return streamer.stream(ctx)
-			}()
+			errCh <- streamer.stream(ctx)
 		}()
 
 		// 3. We should open a channel for receiving status code of the container
@@ -153,7 +151,7 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 		})
 		if err != nil {
 			cancelFun()
-			<-cErr
+			<-errCh
 			if c.Container.HostConfig.AutoRemove {
 				// wait container to be removed
 				<-statusChan
@@ -167,7 +165,7 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 				_, _ = fmt.Fprintln(dockerCli.Err(), "Error monitoring TTY size:", err)
 			}
 		}
-		if attachErr := <-cErr; attachErr != nil {
+		if attachErr := <-errCh; attachErr != nil {
 			if _, ok := errors.AsType[term.EscapeError](attachErr); ok {
 				// The user entered the detach escape sequence.
 				return nil

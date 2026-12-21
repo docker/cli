@@ -291,19 +291,17 @@ func attachContainer(ctx context.Context, dockerCli command.Cli, containerID str
 	*errCh = ch
 
 	go func() {
-		ch <- func() error {
-			streamer := hijackedIOStreamer{
-				streams:      dockerCli,
-				inputStream:  in,
-				outputStream: out,
-				errorStream:  cerr,
-				resp:         resp.HijackedResponse,
-				tty:          config.Tty,
-				detachKeys:   options.DetachKeys,
-			}
+		streamer := hijackedIOStreamer{
+			streams:      dockerCli,
+			inputStream:  in,
+			outputStream: out,
+			errorStream:  cerr,
+			resp:         resp.HijackedResponse,
+			tty:          config.Tty,
+			detachKeys:   options.DetachKeys,
+		}
 
-			return streamer.stream(ctx)
-		}()
+		ch <- streamer.stream(ctx)
 	}()
 	return resp.HijackedResponse.Close, nil
 }
