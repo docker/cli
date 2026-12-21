@@ -57,11 +57,10 @@ func WithDiscardEnvFiles(options *Options) {
 	options.discardEnvFiles = true
 }
 
-// ParseYAML reads the bytes from a file, parses the bytes into a mapping
-// structure, and returns it.
+// ParseYAML parses a YAML document and returns its top-level mapping.
 func ParseYAML(source []byte) (map[string]any, error) {
 	var cfg any
-	if err := yaml.Unmarshal(source, &cfg); err != nil {
+	if err := yaml.Load(source, &cfg, yaml.WithV3Defaults()); err != nil {
 		return nil, err
 	}
 	_, ok := cfg.(map[string]any)
