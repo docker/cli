@@ -164,7 +164,7 @@ func runContainer(ctx context.Context, dockerCli command.Cli, runOpts *runOption
 
 	var (
 		waitDisplayID chan struct{}
-		resultCh      chan streamResult
+		resultCh      <-chan streamResult
 	)
 	attach := config.AttachStdin || config.AttachStdout || config.AttachStderr
 	if !attach {
@@ -179,7 +179,8 @@ func runContainer(ctx context.Context, dockerCli command.Cli, runOpts *runOption
 		// ctx should not be cancellable here, as this would kill the stream to the container
 		// and we want to keep the stream open until the process in the container exits or until
 		// the user forcefully terminates the CLI.
-		closeFn, err := attachContainer(ctx, dockerCli, containerID, &resultCh, config, client.ContainerAttachOptions{
+		var closeFn func()
+		resultCh, closeFn, err = attachContainer(ctx, dockerCli, containerID, config, client.ContainerAttachOptions{
 			Stream:     true,
 			Stdin:      config.AttachStdin,
 			Stdout:     config.AttachStdout,
@@ -262,10 +263,10 @@ func runContainer(ctx context.Context, dockerCli command.Cli, runOpts *runOption
 	return nil
 }
 
-func attachContainer(ctx context.Context, dockerCli command.Cli, containerID string, resultCh *chan streamResult, config *container.Config, options client.ContainerAttachOptions) (func(), error) {
+func attachContainer(ctx context.Context, dockerCli command.Cli, containerID string, config *container.Config, options client.ContainerAttachOptions) (<-chan streamResult, func(), error) {
 	resp, err := dockerCli.Client().ContainerAttach(ctx, containerID, options)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	var (
@@ -286,9 +287,7 @@ func attachContainer(ctx context.Context, dockerCli command.Cli, containerID str
 		}
 	}
 
-	ch := make(chan streamResult, 1)
-	*resultCh = ch
-
+	resultCh := make(chan streamResult, 1)
 	go func() {
 		streamer := hijackedIOStreamer{
 			streams:      dockerCli,
@@ -300,9 +299,9 @@ func attachContainer(ctx context.Context, dockerCli command.Cli, containerID str
 			detachKeys:   options.DetachKeys,
 		}
 
-		ch <- streamer.stream(ctx)
+		resultCh <- streamer.stream(ctx)
 	}()
-	return resp.HijackedResponse.Close, nil
+	return resultCh, resp.HijackedResponse.Close, nil
 }
 
 // withHelp decorates the error with a suggestion to use "--help".
