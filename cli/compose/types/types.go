@@ -82,7 +82,7 @@ func ConvertDurationPtr(d *Duration) *time.Duration {
 	return new(time.Duration(*d))
 }
 
-// MarshalJSON makes Duration implement json.Marshaler
+// MarshalJSON makes Duration implement [json.Marshaler].
 func (d Duration) MarshalJSON() ([]byte, error) {
 	return json.Marshal(d.String())
 }
@@ -110,7 +110,7 @@ type Config struct {
 	Extras   map[string]any             `yaml:",inline" json:"-"`
 }
 
-// MarshalJSON makes Config implement json.Marshaler
+// MarshalJSON makes Config implement [json.Marshaler].
 func (c Config) MarshalJSON() ([]byte, error) {
 	m := map[string]any{
 		"version":  c.Version,
@@ -136,7 +136,7 @@ func (c Config) MarshalJSON() ([]byte, error) {
 // Services is a list of ServiceConfig
 type Services []ServiceConfig
 
-// MarshalYAML makes Services implement yaml.Marshaller
+// MarshalYAML makes Services implement [go.yaml.in/yaml/v4.Marshaler].
 func (s Services) MarshalYAML() (any, error) {
 	services := map[string]ServiceConfig{}
 	for _, service := range s {
@@ -145,7 +145,7 @@ func (s Services) MarshalYAML() (any, error) {
 	return services, nil
 }
 
-// MarshalJSON makes Services implement json.Marshaler
+// MarshalJSON makes Services implement [json.Marshaler].
 func (s Services) MarshalJSON() ([]byte, error) {
 	data, err := s.MarshalYAML()
 	if err != nil {
@@ -343,12 +343,12 @@ type DiscreteGenericResource struct {
 // UnitBytes is the bytes type
 type UnitBytes int64
 
-// MarshalYAML makes UnitBytes implement yaml.Marshaller
+// MarshalYAML makes UnitBytes implement [go.yaml.in/yaml/v4.Marshaler].
 func (u UnitBytes) MarshalYAML() (any, error) {
 	return fmt.Sprintf("%d", u), nil
 }
 
-// MarshalJSON makes UnitBytes implement json.Marshaler
+// MarshalJSON makes UnitBytes implement [json.Marshaler].
 func (u UnitBytes) MarshalJSON() ([]byte, error) {
 	return fmt.Appendf(nil, `"%d"`, u), nil
 }
