@@ -16,7 +16,6 @@ import (
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 	"github.com/moby/sys/signal"
-	"github.com/moby/term"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -165,7 +164,7 @@ func runContainer(ctx context.Context, dockerCli command.Cli, runOpts *runOption
 
 	var (
 		waitDisplayID chan struct{}
-		errCh         chan error
+		resultCh      chan streamResult
 	)
 	attach := config.AttachStdin || config.AttachStdout || config.AttachStderr
 	if !attach {
@@ -180,7 +179,7 @@ func runContainer(ctx context.Context, dockerCli command.Cli, runOpts *runOption
 		// ctx should not be cancellable here, as this would kill the stream to the container
 		// and we want to keep the stream open until the process in the container exits or until
 		// the user forcefully terminates the CLI.
-		closeFn, err := attachContainer(ctx, dockerCli, containerID, &errCh, config, client.ContainerAttachOptions{
+		closeFn, err := attachContainer(ctx, dockerCli, containerID, &resultCh, config, client.ContainerAttachOptions{
 			Stream:     true,
 			Stdin:      config.AttachStdin,
 			Stdout:     config.AttachStdout,
@@ -206,7 +205,7 @@ func runContainer(ctx context.Context, dockerCli command.Cli, runOpts *runOption
 		// to avoid the terminal are not restored.
 		if attach {
 			cancelFun()
-			<-errCh
+			<-resultCh
 		}
 
 		if copts.autoRemove {
@@ -230,16 +229,16 @@ func runContainer(ctx context.Context, dockerCli command.Cli, runOpts *runOption
 	}
 
 	select {
-	case err := <-errCh:
-		if err != nil {
-			if _, ok := err.(term.EscapeError); ok {
-				// The user entered the detach escape sequence.
-				return nil
-			}
-
-			logrus.Debugf("Error hijack: %s", err)
-			return err
+	case result := <-resultCh:
+		if result.err != nil {
+			logrus.Debugf("Error hijack: %s", result.err)
+			return result.err
 		}
+		if result.detached {
+			// The user detached. Don't wait for the container to exit.
+			return nil
+		}
+
 		status := <-statusChan
 		if status != 0 {
 			return cli.StatusError{StatusCode: status}
@@ -253,7 +252,7 @@ func runContainer(ctx context.Context, dockerCli command.Cli, runOpts *runOption
 			// so that the terminal can be restored.
 			cancelFun()
 		}
-		<-errCh // Drain channel but don't care about result
+		<-resultCh // Wait for streaming to finish; ignore its result.
 
 		if status != 0 {
 			return cli.StatusError{StatusCode: status}
@@ -263,7 +262,7 @@ func runContainer(ctx context.Context, dockerCli command.Cli, runOpts *runOption
 	return nil
 }
 
-func attachContainer(ctx context.Context, dockerCli command.Cli, containerID string, errCh *chan error, config *container.Config, options client.ContainerAttachOptions) (func(), error) {
+func attachContainer(ctx context.Context, dockerCli command.Cli, containerID string, resultCh *chan streamResult, config *container.Config, options client.ContainerAttachOptions) (func(), error) {
 	resp, err := dockerCli.Client().ContainerAttach(ctx, containerID, options)
 	if err != nil {
 		return nil, err
@@ -287,8 +286,8 @@ func attachContainer(ctx context.Context, dockerCli command.Cli, containerID str
 		}
 	}
 
-	ch := make(chan error, 1)
-	*errCh = ch
+	ch := make(chan streamResult, 1)
+	*resultCh = ch
 
 	go func() {
 		streamer := hijackedIOStreamer{

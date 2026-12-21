@@ -16,7 +16,6 @@ import (
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 	"github.com/moby/sys/signal"
-	"github.com/moby/term"
 	"github.com/spf13/cobra"
 )
 
@@ -124,7 +123,7 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 		}
 		defer resp.HijackedResponse.Close()
 
-		errCh := make(chan error, 1)
+		resultCh := make(chan streamResult, 1)
 
 		go func() {
 			streamer := hijackedIOStreamer{
@@ -137,7 +136,7 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 				detachKeys:   options.DetachKeys,
 			}
 
-			errCh <- streamer.stream(ctx)
+			resultCh <- streamer.stream(ctx)
 		}()
 
 		// 3. We should open a channel for receiving status code of the container
@@ -151,7 +150,7 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 		})
 		if err != nil {
 			cancelFun()
-			<-errCh
+			<-resultCh
 			if c.Container.HostConfig.AutoRemove {
 				// wait container to be removed
 				<-statusChan
@@ -165,12 +164,13 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 				_, _ = fmt.Fprintln(dockerCli.Err(), "Error monitoring TTY size:", err)
 			}
 		}
-		if attachErr := <-errCh; attachErr != nil {
-			if _, ok := errors.AsType[term.EscapeError](attachErr); ok {
-				// The user entered the detach escape sequence.
-				return nil
-			}
-			return attachErr
+		result := <-resultCh
+		if result.err != nil {
+			return result.err
+		}
+		if result.detached {
+			// The user detached. Don't wait for the container to exit.
+			return nil
 		}
 
 		if status := <-statusChan; status != 0 {

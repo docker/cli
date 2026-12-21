@@ -168,7 +168,7 @@ func interactiveExec(ctx context.Context, dockerCli command.Cli, execOptions *cl
 	}
 	defer resp.Close()
 
-	errCh := make(chan error, 1)
+	resultCh := make(chan streamResult, 1)
 
 	go func() {
 		streamer := hijackedIOStreamer{
@@ -181,7 +181,7 @@ func interactiveExec(ctx context.Context, dockerCli command.Cli, execOptions *cl
 			detachKeys:   execOptions.DetachKeys,
 		}
 
-		errCh <- streamer.stream(ctx)
+		resultCh <- streamer.stream(ctx)
 	}()
 
 	if execOptions.TTY && dockerCli.In().IsTerminal() {
@@ -190,9 +190,14 @@ func interactiveExec(ctx context.Context, dockerCli command.Cli, execOptions *cl
 		}
 	}
 
-	if err := <-errCh; err != nil {
-		logrus.Debugf("Error hijack: %s", err)
-		return err
+	res := <-resultCh
+	if res.err != nil {
+		logrus.Debugf("Error hijack: %s", res.err)
+		return res.err
+	}
+	if res.detached {
+		// The user detached. Don't wait for the exec process to exit.
+		return nil
 	}
 
 	return getExecExitStatus(ctx, apiClient, execID)

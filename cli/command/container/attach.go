@@ -11,7 +11,6 @@ import (
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 	"github.com/moby/sys/signal"
-	"github.com/moby/term"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 )
@@ -151,13 +150,14 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 		detachKeys:   detachKeys,
 	}
 
+	result := streamer.stream(ctx)
 	// if the context was canceled, this was likely intentional and we shouldn't return an error
-	if err := streamer.stream(ctx); err != nil && !errors.Is(err, context.Canceled) {
-		if _, ok := err.(term.EscapeError); ok {
-			// The user detached. Don't wait for the container to exit.
-			return nil
-		}
-		return err
+	if result.err != nil && !errors.Is(result.err, context.Canceled) {
+		return result.err
+	}
+	if result.detached {
+		// The user detached. Don't wait for the container to exit.
+		return nil
 	}
 
 	return getExitStatus(waitRes)
