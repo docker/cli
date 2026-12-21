@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"runtime"
 	"strings"
@@ -12,7 +13,6 @@ import (
 	"github.com/docker/cli/cli/config/credentials"
 	configtypes "github.com/docker/cli/cli/config/types"
 	"github.com/docker/cli/cli/hints"
-	"github.com/docker/cli/cli/streams"
 	"github.com/docker/cli/internal/prompt"
 	"github.com/docker/cli/internal/registryauth"
 	"github.com/docker/cli/internal/tui"
@@ -98,21 +98,25 @@ func GetDefaultAuthConfig(cfg *configfile.ConfigFile, checkCredStore bool, serve
 // and the user can hit enter without inputting a username  to use that default
 // username.
 func PromptUserForCredentials(ctx context.Context, cli Streams, argUser, argPassword, defaultUsername, serverAddress string) (registrytypes.AuthConfig, error) {
-	// On Windows, force the use of the regular OS stdin stream.
+	// On Windows, use os.Stdin directly to bypass legacy console emulation.
 	//
-	// StdStreams() may wrap stdin with windowsconsole.NewAnsiReader to
-	// emulate VT input on consoles that do not support it natively, but
-	// that wrapper has historically caused interactive prompts to hang
+	// term.StdStreams() may wrap stdin with windowsconsole.NewAnsiReader to
+	// emulate VT input on consoles that do not support it natively.
+	// This wrapper has historically caused interactive prompts to hang
 	// or behave incorrectly.
 	//
 	// See:
 	// - https://github.com/moby/moby/issues/14336
 	// - https://github.com/moby/moby/issues/14210
 	// - https://github.com/moby/moby/pull/17738
-	stdIn := cli.In()
+	//
+	// TODO(thaJeztah): Revisit this workaround once moby/term no longer requires legacy Windows console emulation.
+	in := cli.In()
+	var stdIn io.Reader = in
+	getFD := in.FD
 	if runtime.GOOS == "windows" {
-		// TODO(thaJeztah); change to io.Reader and skip wrapping once prompt.DisableInputEcho no longer requires a streams.In
-		stdIn = streams.NewIn(os.Stdin)
+		stdIn = os.Stdin
+		getFD = os.Stdin.Fd
 	}
 
 	argUser = strings.TrimSpace(argUser)
@@ -151,7 +155,7 @@ func PromptUserForCredentials(ctx context.Context, cli Streams, argUser, argPass
 
 	isEmpty := strings.TrimSpace(argPassword) == ""
 	if isEmpty {
-		restoreInput, err := prompt.DisableInputEcho(stdIn)
+		restoreInput, err := prompt.DisableInputEcho(getFD())
 		if err != nil {
 			return registrytypes.AuthConfig{}, err
 		}
