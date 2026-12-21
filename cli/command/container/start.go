@@ -123,21 +123,15 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 		}
 		defer resp.HijackedResponse.Close()
 
-		resultCh := make(chan streamResult, 1)
-
-		go func() {
-			streamer := hijackedIOStreamer{
-				streams:      dockerCli,
-				inputStream:  in,
-				outputStream: dockerCli.Out(),
-				errorStream:  dockerCli.Err(),
-				resp:         resp.HijackedResponse,
-				tty:          c.Container.Config.Tty,
-				detachKeys:   options.DetachKeys,
-			}
-
-			resultCh <- streamer.stream(ctx)
-		}()
+		resultCh := handleStreamAsync(ctx, streamOptions{
+			streams:      dockerCli,
+			inputStream:  in,
+			outputStream: dockerCli.Out(),
+			errorStream:  dockerCli.Err(),
+			resp:         resp.HijackedResponse,
+			tty:          c.Container.Config.Tty,
+			detachKeys:   options.DetachKeys,
+		})
 
 		// 3. We should open a channel for receiving status code of the container
 		// no matter it's detached, removed on daemon side(--rm) or exit normally.
@@ -149,6 +143,7 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 			CheckpointDir: opts.CheckpointDir,
 		})
 		if err != nil {
+			// Cancel streaming and wait for the terminal to be restored.
 			cancelFun()
 			<-resultCh
 			if c.Container.HostConfig.AutoRemove {

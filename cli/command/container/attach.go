@@ -140,7 +140,7 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 		resizeTTY(ctx, dockerCLI, containerID)
 	}
 
-	streamer := hijackedIOStreamer{
+	result := handleStream(ctx, streamOptions{
 		streams:      dockerCLI,
 		inputStream:  in,
 		outputStream: dockerCLI.Out(),
@@ -148,9 +148,7 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 		resp:         res.HijackedResponse,
 		tty:          c.Config.Tty,
 		detachKeys:   detachKeys,
-	}
-
-	result := streamer.stream(ctx)
+	})
 	// if the context was canceled, this was likely intentional and we shouldn't return an error
 	if result.err != nil && !errors.Is(result.err, context.Canceled) {
 		return result.err

@@ -201,9 +201,8 @@ func runContainer(ctx context.Context, dockerCli command.Cli, runOpts *runOption
 
 	// start the container
 	if _, err := apiClient.ContainerStart(ctx, containerID, client.ContainerStartOptions{}); err != nil {
-		// If we have hijackedIOStreamer, we should notify
-		// hijackedIOStreamer we are going to exit and wait
-		// to avoid the terminal are not restored.
+		// Cancel streaming and wait for it to finish so that the terminal
+		// is restored before returning the start error.
 		if attach {
 			cancelFun()
 			<-resultCh
@@ -245,15 +244,14 @@ func runContainer(ctx context.Context, dockerCli command.Cli, runOpts *runOption
 			return cli.StatusError{StatusCode: status}
 		}
 	case status := <-statusChan:
-		// If container exits, output stream processing may not be finished yet,
-		// we need to keep the streamer running until all output is read.
-		// However, if stdout or stderr is not attached, we can just exit.
+		// Allow any remaining output to be streamed after the
+		// container exits. If neither stdout nor stderr is attached,
+		// cancel streaming instead.
 		if !config.AttachStdout && !config.AttachStderr {
-			// Notify hijackedIOStreamer that we're exiting and wait
-			// so that the terminal can be restored.
 			cancelFun()
 		}
-		<-resultCh // Wait for streaming to finish; ignore its result.
+		// Wait for streaming to finish and the terminal to be restored.
+		<-resultCh
 
 		if status != 0 {
 			return cli.StatusError{StatusCode: status}
@@ -287,20 +285,15 @@ func attachContainer(ctx context.Context, dockerCli command.Cli, containerID str
 		}
 	}
 
-	resultCh := make(chan streamResult, 1)
-	go func() {
-		streamer := hijackedIOStreamer{
-			streams:      dockerCli,
-			inputStream:  in,
-			outputStream: out,
-			errorStream:  cerr,
-			resp:         resp.HijackedResponse,
-			tty:          config.Tty,
-			detachKeys:   options.DetachKeys,
-		}
-
-		resultCh <- streamer.stream(ctx)
-	}()
+	resultCh := handleStreamAsync(ctx, streamOptions{
+		streams:      dockerCli,
+		inputStream:  in,
+		outputStream: out,
+		errorStream:  cerr,
+		resp:         resp.HijackedResponse,
+		tty:          config.Tty,
+		detachKeys:   options.DetachKeys,
+	})
 	return resultCh, resp.HijackedResponse.Close, nil
 }
 

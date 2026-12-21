@@ -168,21 +168,15 @@ func interactiveExec(ctx context.Context, dockerCli command.Cli, execOptions *cl
 	}
 	defer resp.Close()
 
-	resultCh := make(chan streamResult, 1)
-
-	go func() {
-		streamer := hijackedIOStreamer{
-			streams:      dockerCli,
-			inputStream:  in,
-			outputStream: out,
-			errorStream:  stderr,
-			resp:         resp.HijackedResponse,
-			tty:          execOptions.TTY,
-			detachKeys:   execOptions.DetachKeys,
-		}
-
-		resultCh <- streamer.stream(ctx)
-	}()
+	resultCh := handleStreamAsync(ctx, streamOptions{
+		streams:      dockerCli,
+		inputStream:  in,
+		outputStream: out,
+		errorStream:  stderr,
+		resp:         resp.HijackedResponse,
+		tty:          execOptions.TTY,
+		detachKeys:   execOptions.DetachKeys,
+	})
 
 	if execOptions.TTY && dockerCli.In().IsTerminal() {
 		if err := MonitorTtySize(ctx, dockerCli, execID, true); err != nil {
