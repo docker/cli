@@ -3,7 +3,6 @@ package container
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 
 	"github.com/docker/cli/cli"
@@ -179,9 +178,7 @@ func interactiveExec(ctx context.Context, dockerCli command.Cli, execOptions *cl
 	})
 
 	if execOptions.TTY && dockerCli.Out().IsTerminal() {
-		if err := monitorTTYSize(ctx, dockerCli, execID, true); err != nil {
-			_, _ = fmt.Fprintln(dockerCli.Err(), "Error monitoring TTY size:", err)
-		}
+		monitorTTYSize(ctx, consoleSizeFunc(dockerCli.Out().GetTtySize), execResizeFunc(apiClient, execID))
 	}
 
 	res := <-resultCh

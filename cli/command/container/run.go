@@ -222,9 +222,7 @@ func runContainer(ctx context.Context, dockerCli command.Cli, runOpts *runOption
 	}
 
 	if config.Tty && dockerCli.Out().IsTerminal() {
-		if err := monitorTTYSize(ctx, dockerCli, containerID, false); err != nil {
-			_, _ = fmt.Fprintln(stderr, "Error monitoring TTY size:", err)
-		}
+		monitorTTYSize(ctx, consoleSizeFunc(dockerCli.Out().GetTtySize), containerResizeFunc(apiClient, containerID))
 	}
 
 	select {

@@ -16,55 +16,60 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-// TODO(thaJeztah): split resizeTTYTo
-type resizeClient interface {
-	client.ExecAPIClient
-	client.ContainerAPIClient
+type (
+	resizeFunc  func(context.Context, client.ConsoleSize) error
+	getSizeFunc func() client.ConsoleSize
+)
+
+// consoleSizeFunc adapts a terminal size function to return a ConsoleSize.
+func consoleSizeFunc(getSize func() (uint, uint)) getSizeFunc {
+	return func() client.ConsoleSize {
+		h, w := getSize()
+		return client.ConsoleSize{Height: h, Width: w}
+	}
 }
 
-// resizeTTYTo resizes TTY to specific height and width.
-func resizeTTYTo(ctx context.Context, apiClient resizeClient, id string, height, width uint, isExec bool) error {
-	if height == 0 && width == 0 {
+func containerResizeFunc(apiClient client.ContainerAPIClient, id string) resizeFunc {
+	return func(ctx context.Context, size client.ConsoleSize) error {
+		_, err := apiClient.ContainerResize(ctx, id, client.ContainerResizeOptions{ //nolint:staticcheck// ignore S1016 to allow the options type to evolve independently.
+			Height: size.Height,
+			Width:  size.Width,
+		})
+		return err
+	}
+}
+
+func execResizeFunc(apiClient client.ExecAPIClient, id string) resizeFunc {
+	return func(ctx context.Context, size client.ConsoleSize) error {
+		_, err := apiClient.ExecResize(ctx, id, client.ExecResizeOptions{ //nolint:staticcheck // ignore S1016 to allow the options type to evolve independently.
+			Height: size.Height,
+			Width:  size.Width,
+		})
+		return err
+	}
+}
+
+// resizeTTY resizes the TTY to the given dimensions.
+func resizeTTY(ctx context.Context, resize resizeFunc, size client.ConsoleSize) error {
+	if size == (client.ConsoleSize{}) {
 		return nil
 	}
-
-	var err error
-	if isExec {
-		_, err = apiClient.ExecResize(ctx, id, client.ExecResizeOptions{
-			Height: height,
-			Width:  width,
-		})
-	} else {
-		_, err = apiClient.ContainerResize(ctx, id, client.ContainerResizeOptions{
-			Height: height,
-			Width:  width,
-		})
-	}
-
-	if err != nil {
+	if err := resize(ctx, size); err != nil {
 		logrus.Debugf("Error resize: %s\r", err)
+		return err
 	}
-	return err
+	return nil
 }
 
-// resizeTty is to resize the tty with cli out's tty size
-func resizeTty(ctx context.Context, cli command.Cli, id string, isExec bool) error {
-	height, width := cli.Out().GetTtySize()
-	return resizeTTYTo(ctx, cli.Client(), id, height, width, isExec)
-}
-
-// initTtySize is to init the TTYs size to the same as the window, if there is an error, it will retry 10 times.
-func initTtySize(ctx context.Context, cli command.Cli, id string, isExec bool, resizeTtyFunc func(ctx context.Context, cli command.Cli, id string, isExec bool) error) {
-	rTTYfunc := resizeTtyFunc
-	if rTTYfunc == nil {
-		rTTYfunc = resizeTty
-	}
-	if err := rTTYfunc(ctx, cli, id, isExec); err != nil {
+// initTTYSize resizes the TTY to match the terminal size. If the initial
+// resize fails, it retries asynchronously up to ten times.
+func initTTYSize(ctx context.Context, getSize getSizeFunc, resize resizeFunc) {
+	if err := resizeTTY(ctx, resize, getSize()); err != nil {
 		go func() {
 			for retry := range 10 {
 				time.Sleep(time.Duration(retry+1) * 10 * time.Millisecond)
-				if err := rTTYfunc(ctx, cli, id, isExec); err == nil {
-					break
+				if err := resizeTTY(ctx, resize, getSize()); err == nil {
+					return
 				}
 			}
 		}()
@@ -75,24 +80,29 @@ func initTtySize(ctx context.Context, cli command.Cli, id string, isExec bool, r
 //
 // Deprecated: this function was only intended for internal use and will be removed in the next release.
 func MonitorTtySize(ctx context.Context, cli command.Cli, id string, isExec bool) error {
-	return monitorTTYSize(ctx, cli, id, isExec)
+	getSize := consoleSizeFunc(cli.Out().GetTtySize)
+	if isExec {
+		monitorTTYSize(ctx, getSize, execResizeFunc(cli.Client(), id))
+	} else {
+		monitorTTYSize(ctx, getSize, containerResizeFunc(cli.Client(), id))
+	}
+	return nil
 }
 
-// monitorTTYSize updates the container TTY size when the terminal TTY changes size
-func monitorTTYSize(ctx context.Context, cli command.Cli, id string, isExec bool) error {
-	initTtySize(ctx, cli, id, isExec, resizeTty)
+// monitorTTYSize updates the TTY size when the terminal size changes.
+func monitorTTYSize(ctx context.Context, getSize getSizeFunc, resize resizeFunc) {
+	initTTYSize(ctx, getSize, resize)
 	if runtime.GOOS == "windows" {
 		go func() {
-			prevH, prevW := cli.Out().GetTtySize()
+			previous := getSize()
 			for {
-				time.Sleep(time.Millisecond * 250)
-				h, w := cli.Out().GetTtySize()
+				time.Sleep(250 * time.Millisecond)
+				size := getSize()
 
-				if prevW != w || prevH != h {
-					_ = resizeTty(ctx, cli, id, isExec)
+				if size != previous {
+					_ = resizeTTY(ctx, resize, size)
 				}
-				prevH = h
-				prevW = w
+				previous = size
 			}
 		}()
 	} else {
@@ -100,9 +110,8 @@ func monitorTTYSize(ctx context.Context, cli command.Cli, id string, isExec bool
 		gosignal.Notify(sigchan, signal.SIGWINCH)
 		go func() {
 			for range sigchan {
-				_ = resizeTty(ctx, cli, id, isExec)
+				_ = resizeTTY(ctx, resize, getSize())
 			}
 		}()
 	}
-	return nil
 }
