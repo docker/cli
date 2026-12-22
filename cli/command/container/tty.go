@@ -64,12 +64,16 @@ func resizeTTY(ctx context.Context, resize resizeFunc, size client.ConsoleSize) 
 // initTTYSize resizes the TTY to match the terminal size. If the initial
 // resize fails, it retries asynchronously up to ten times.
 func initTTYSize(ctx context.Context, getSize getSizeFunc, resize resizeFunc) {
-	if err := resizeTTY(ctx, resize, getSize()); err != nil {
+	if err := resizeTTY(ctx, resize, getSize()); err != nil && ctx.Err() == nil {
 		go func() {
 			for retry := range 10 {
-				time.Sleep(time.Duration(retry+1) * 10 * time.Millisecond)
-				if err := resizeTTY(ctx, resize, getSize()); err == nil {
+				select {
+				case <-ctx.Done():
 					return
+				case <-time.After(time.Duration(retry+1) * 10 * time.Millisecond):
+					if err := resizeTTY(ctx, resize, getSize()); err == nil || ctx.Err() != nil {
+						return
+					}
 				}
 			}
 		}()
@@ -90,27 +94,41 @@ func MonitorTtySize(ctx context.Context, cli command.Cli, id string, isExec bool
 }
 
 // monitorTTYSize updates the TTY size when the terminal size changes.
+// Monitoring stops when the context is canceled.
 func monitorTTYSize(ctx context.Context, getSize getSizeFunc, resize resizeFunc) {
 	initTTYSize(ctx, getSize, resize)
 	if runtime.GOOS == "windows" {
 		go func() {
+			ticker := time.NewTicker(250 * time.Millisecond)
+			defer ticker.Stop()
+
 			previous := getSize()
 			for {
-				time.Sleep(250 * time.Millisecond)
-				size := getSize()
-
-				if size != previous {
-					_ = resizeTTY(ctx, resize, size)
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					size := getSize()
+					if size != previous {
+						_ = resizeTTY(ctx, resize, size)
+					}
+					previous = size
 				}
-				previous = size
 			}
 		}()
 	} else {
 		sigchan := make(chan os.Signal, 1)
 		gosignal.Notify(sigchan, signal.SIGWINCH)
 		go func() {
-			for range sigchan {
-				_ = resizeTTY(ctx, resize, getSize())
+			defer gosignal.Stop(sigchan)
+
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-sigchan:
+					_ = resizeTTY(ctx, resize, getSize())
+				}
 			}
 		}()
 	}

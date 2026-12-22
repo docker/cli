@@ -178,7 +178,9 @@ func interactiveExec(ctx context.Context, dockerCli command.Cli, execOptions *cl
 	})
 
 	if execOptions.TTY && dockerCli.Out().IsTerminal() {
-		monitorTTYSize(ctx, consoleSizeFunc(dockerCli.Out().GetTtySize), execResizeFunc(apiClient, execID))
+		resizeCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		monitorTTYSize(resizeCtx, consoleSizeFunc(dockerCli.Out().GetTtySize), execResizeFunc(apiClient, execID))
 	}
 
 	res := <-resultCh

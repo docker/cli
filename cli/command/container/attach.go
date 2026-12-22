@@ -136,7 +136,9 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 	}
 
 	if c.Config.Tty && dockerCLI.Out().IsTerminal() {
-		resizeTTYOnAttach(ctx, dockerCLI, containerID)
+		resizeCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		resizeTTYOnAttach(resizeCtx, dockerCLI, containerID)
 	}
 
 	result := handleStream(ctx, streamOptions{
