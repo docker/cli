@@ -61,22 +61,17 @@ func resizeTTY(ctx context.Context, resize resizeFunc, size client.ConsoleSize) 
 	return nil
 }
 
-// initTTYSize resizes the TTY to match the terminal size. If the initial
-// resize fails, it retries asynchronously up to ten times.
-func initTTYSize(ctx context.Context, getSize getSizeFunc, resize resizeFunc) {
-	if err := resizeTTY(ctx, resize, getSize()); err != nil && ctx.Err() == nil {
-		go func() {
-			for retry := range 10 {
-				select {
-				case <-ctx.Done():
-					return
-				case <-time.After(time.Duration(retry+1) * 10 * time.Millisecond):
-					if err := resizeTTY(ctx, resize, getSize()); err == nil || ctx.Err() != nil {
-						return
-					}
-				}
+// retryTTYResize retries a failed initial resize up to ten times.
+func retryTTYResize(ctx context.Context, resize func() error) {
+	for retry := range 10 {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Duration(retry+1) * 10 * time.Millisecond):
+			if err := resize(); err == nil || ctx.Err() != nil {
+				return
 			}
-		}()
+		}
 	}
 }
 
@@ -96,40 +91,65 @@ func MonitorTtySize(ctx context.Context, cli command.Cli, id string, isExec bool
 // monitorTTYSize updates the TTY size when the terminal size changes.
 // Monitoring stops when the context is canceled.
 func monitorTTYSize(ctx context.Context, getSize getSizeFunc, resize resizeFunc) {
-	initTTYSize(ctx, getSize, resize)
 	if runtime.GOOS == "windows" {
-		go func() {
-			ticker := time.NewTicker(250 * time.Millisecond)
-			defer ticker.Stop()
-
-			previous := getSize()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					size := getSize()
-					if size != previous {
-						_ = resizeTTY(ctx, resize, size)
-					}
-					previous = size
-				}
-			}
-		}()
+		ticker := time.NewTicker(250 * time.Millisecond)
+		monitorTTYSizeChanges(ctx, getSize, resize, ticker.C, ticker.Stop)
 	} else {
 		sigchan := make(chan os.Signal, 1)
 		gosignal.Notify(sigchan, signal.SIGWINCH)
-		go func() {
-			defer gosignal.Stop(sigchan)
-
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-sigchan:
-					_ = resizeTTY(ctx, resize, getSize())
-				}
-			}
-		}()
+		monitorTTYSizeChanges(ctx, getSize, resize, sigchan, func() {
+			gosignal.Stop(sigchan)
+		})
 	}
+}
+
+// monitorTTYSizeChanges performs the initial resize synchronously and
+// monitors subsequent size changes asynchronously. Resize requests,
+// including retries of the initial resize, are serialized.
+//
+// Resize requests are skipped if the terminal dimensions match those
+// of the last successful resize.
+func monitorTTYSizeChanges[T any](ctx context.Context, getSize getSizeFunc, resize resizeFunc, changes <-chan T, stop func()) {
+	var previous client.ConsoleSize
+	var initialized bool
+
+	doResize := func() error {
+		size := getSize()
+
+		// Skip the resize if the dimensions match the last successful resize.
+		if initialized && size == previous {
+			return nil
+		}
+		if err := resizeTTY(ctx, resize, size); err != nil {
+			return err
+		}
+
+		// Only record the dimensions on success so that a failed resize
+		// can be retried even if the terminal size has not changed.
+		previous = size
+		initialized = true
+		return nil
+	}
+
+	// Perform the initial resize synchronously before starting the monitor.
+	err := doResize()
+	go func() {
+		defer stop()
+
+		if err != nil && ctx.Err() == nil {
+			retryTTYResize(ctx, doResize)
+		}
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-changes:
+				if ctx.Err() != nil {
+					return
+				}
+				_ = doResize()
+			}
+		}
+	}()
 }
