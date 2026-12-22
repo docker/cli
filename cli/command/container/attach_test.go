@@ -24,6 +24,7 @@ func TestNewAttachCommandErrors(t *testing.T) {
 		args                 []string
 		expectedError        string
 		containerInspectFunc func(img string) (client.ContainerInspectResult, error)
+		containerAttachFunc  func(context.Context, string, client.ContainerAttachOptions) (client.ContainerAttachResult, error)
 	}{
 		{
 			name:          "client-error",
@@ -86,10 +87,54 @@ func TestNewAttachCommandErrors(t *testing.T) {
 				}, nil
 			},
 		},
+		{
+			name:          "tty-without-open-stdin",
+			args:          []string{"5cb5bb5e4a3b"},
+			expectedError: "attach called without stdin",
+			containerInspectFunc: func(containerID string) (client.ContainerInspectResult, error) {
+				return client.ContainerInspectResult{
+					Container: container.InspectResponse{
+						State: &container.State{Running: true},
+						Config: &container.Config{
+							Tty:       true,
+							OpenStdin: false,
+						},
+					},
+				}, nil
+			},
+			containerAttachFunc: func(ctx context.Context, containerID string, options client.ContainerAttachOptions) (client.ContainerAttachResult, error) {
+				if options.Stdin {
+					return client.ContainerAttachResult{}, errors.New("unexpected stdin attachment")
+				}
+				return client.ContainerAttachResult{}, errors.New("attach called without stdin")
+			},
+		},
+		{
+			name:          "tty-with-open-stdin",
+			args:          []string{"5cb5bb5e4a3b"},
+			expectedError: "cannot attach stdin to a TTY-enabled container because stdin is not a terminal",
+			containerInspectFunc: func(containerID string) (client.ContainerInspectResult, error) {
+				return client.ContainerInspectResult{
+					Container: container.InspectResponse{
+						State: &container.State{Running: true},
+						Config: &container.Config{
+							Tty:       true,
+							OpenStdin: true,
+						},
+					},
+				}, nil
+			},
+			containerAttachFunc: func(ctx context.Context, containerID string, options client.ContainerAttachOptions) (client.ContainerAttachResult, error) {
+				return client.ContainerAttachResult{}, errors.New("unexpected attach call")
+			},
+		},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := newAttachCommand(test.NewFakeCli(&fakeClient{inspectFunc: tc.containerInspectFunc}))
+			cmd := newAttachCommand(test.NewFakeCli(&fakeClient{
+				inspectFunc:         tc.containerInspectFunc,
+				containerAttachFunc: tc.containerAttachFunc,
+			}))
 			cmd.SetOut(io.Discard)
 			cmd.SetErr(io.Discard)
 			cmd.SetArgs(tc.args)
