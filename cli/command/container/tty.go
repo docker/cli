@@ -78,8 +78,13 @@ func initTtySize(ctx context.Context, cli command.Cli, id string, isExec bool, r
 
 // MonitorTtySize updates the container tty size when the terminal tty changes size
 func MonitorTtySize(ctx context.Context, cli command.Cli, id string, isExec bool) error {
-	initTtySize(ctx, cli, id, isExec, resizeTty)
+	monitorTtySize(ctx, cli, id, isExec, resizeTty)
+	return nil
+}
+
+func monitorTtySize(ctx context.Context, cli command.Cli, id string, isExec bool, resizeTtyFunc func(ctx context.Context, cli command.Cli, id string, isExec bool) error) {
 	if runtime.GOOS == "windows" {
+		initTtySize(ctx, cli, id, isExec, resizeTtyFunc)
 		go func() {
 			prevH, prevW := cli.Out().GetTtySize()
 			for {
@@ -87,20 +92,23 @@ func MonitorTtySize(ctx context.Context, cli command.Cli, id string, isExec bool
 				h, w := cli.Out().GetTtySize()
 
 				if prevW != w || prevH != h {
-					_ = resizeTty(ctx, cli, id, isExec)
+					_ = resizeTtyFunc(ctx, cli, id, isExec)
 				}
 				prevH = h
 				prevW = w
 			}
 		}()
 	} else {
+		// Subscribe to SIGWINCH before sending the initial size, so that a
+		// resize while that request is in flight is not lost. The queued
+		// signal is handled after the initial request, preserving order.
 		sigchan := make(chan os.Signal, 1)
 		gosignal.Notify(sigchan, signal.SIGWINCH)
+		initTtySize(ctx, cli, id, isExec, resizeTtyFunc)
 		go func() {
 			for range sigchan {
-				_ = resizeTty(ctx, cli, id, isExec)
+				_ = resizeTtyFunc(ctx, cli, id, isExec)
 			}
 		}()
 	}
-	return nil
 }
