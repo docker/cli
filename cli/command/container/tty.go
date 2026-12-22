@@ -5,7 +5,6 @@ package container
 
 import (
 	"context"
-	"fmt"
 	"os"
 	gosignal "os/signal"
 	"runtime"
@@ -62,15 +61,11 @@ func initTtySize(ctx context.Context, cli command.Cli, id string, isExec bool, r
 	}
 	if err := rTTYfunc(ctx, cli, id, isExec); err != nil {
 		go func() {
-			var err error
 			for retry := range 10 {
 				time.Sleep(time.Duration(retry+1) * 10 * time.Millisecond)
-				if err = rTTYfunc(ctx, cli, id, isExec); err == nil {
+				if err := rTTYfunc(ctx, cli, id, isExec); err == nil {
 					break
 				}
-			}
-			if err != nil {
-				_, _ = fmt.Fprintln(cli.Err(), "failed to resize tty, using default size")
 			}
 		}()
 	}

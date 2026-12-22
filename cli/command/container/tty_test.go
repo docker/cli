@@ -31,7 +31,6 @@ func TestInitTTYSizeErrors(t *testing.T) {
 		synctest.Wait()
 
 		assert.Check(t, is.Equal(calls, 11))
-		const expectedError = "failed to resize tty, using default size\n"
-		assert.Check(t, is.Equal(cli.ErrBuffer().String(), expectedError))
+		assert.Check(t, is.Equal(cli.ErrBuffer().String(), ""), "should not print output on resize-errors")
 	})
 }
