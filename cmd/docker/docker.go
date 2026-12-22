@@ -238,6 +238,9 @@ func setupHelpCommand(dockerCLI config.Provider, rootCmd, helpCmd *cobra.Command
 	}
 }
 
+// errNotPluginCommand indicates that help delegation is not applicable.
+var errNotPluginCommand = errdefs.ErrNotFound.WithMessage("not a CLI plugin command")
+
 func tryRunPluginHelp(dockerCLI config.Provider, ccmd *cobra.Command, cargs []string) error {
 	root := ccmd.Root()
 
@@ -245,8 +248,11 @@ func tryRunPluginHelp(dockerCLI config.Provider, ccmd *cobra.Command, cargs []st
 	if err != nil {
 		return err
 	}
+
+	// Only delegate help for plugin commands, not built-in commands
+	// that happen to share their name with a plugin.
 	if !pluginmanager.IsPluginCommand(cmd) {
-		return errdefs.ErrNotFound
+		return errNotPluginCommand
 	}
 	helpcmd, err := pluginmanager.PluginRunCommand(dockerCLI, cmd.Name(), root)
 	if err != nil {
