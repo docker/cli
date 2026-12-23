@@ -1,12 +1,11 @@
 package loader
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
 	"testing"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/golden"
 )
@@ -16,13 +15,9 @@ func TestMarshallConfig(t *testing.T) {
 	homeDir := "/bar"
 	cfg := fullExampleConfig(workingDir, homeDir)
 
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	err := enc.Encode(cfg)
+	out, err := yaml.Dump(cfg, yaml.WithV3Defaults(), yaml.WithIndent(2), yaml.WithLineWidth(-1))
 	assert.NilError(t, err)
-	actual := buf.String()
-	golden.Assert(t, actual, "full-example.yaml.golden")
+	golden.Assert(t, string(out), "full-example.yaml.golden")
 
 	// Make sure the expected can be parsed.
 	yamlData, err := os.ReadFile("testdata/full-example.yaml.golden")

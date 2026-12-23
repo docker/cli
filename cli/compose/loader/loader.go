@@ -29,7 +29,7 @@ import (
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client/pkg/versions"
 	"github.com/sirupsen/logrus"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // Options supported by Load
@@ -57,22 +57,17 @@ func WithDiscardEnvFiles(options *Options) {
 	options.discardEnvFiles = true
 }
 
-// ParseYAML reads the bytes from a file, parses the bytes into a mapping
-// structure, and returns it.
+// ParseYAML parses a YAML document and returns its top-level mapping.
 func ParseYAML(source []byte) (map[string]any, error) {
 	var cfg any
-	if err := yaml.Unmarshal(source, &cfg); err != nil {
+	if err := yaml.Load(source, &cfg, yaml.WithV3Defaults()); err != nil {
 		return nil, err
 	}
-	_, ok := cfg.(map[string]any)
+	mapping, ok := cfg.(map[string]any)
 	if !ok {
 		return nil, errors.New("top-level object must be a mapping")
 	}
-	converted, err := convertToStringKeysRecursive(cfg, "")
-	if err != nil {
-		return nil, err
-	}
-	return converted.(map[string]any), nil
+	return mapping, nil
 }
 
 // Load reads a ConfigDetails and returns a fully loaded configuration
@@ -345,40 +340,6 @@ func createTransformHook(additionalTransformers ...Transformer) mapstructure.Dec
 		}
 		return transform(data)
 	}
-}
-
-// keys needs to be converted to strings for jsonschema
-func convertToStringKeysRecursive(value any, keyPrefix string) (any, error) {
-	if mapping, ok := value.(map[string]any); ok {
-		dict := make(map[string]any)
-		for key, entry := range mapping {
-			var newKeyPrefix string
-			if keyPrefix == "" {
-				newKeyPrefix = key
-			} else {
-				newKeyPrefix = fmt.Sprintf("%s.%s", keyPrefix, key)
-			}
-			convertedEntry, err := convertToStringKeysRecursive(entry, newKeyPrefix)
-			if err != nil {
-				return nil, err
-			}
-			dict[key] = convertedEntry
-		}
-		return dict, nil
-	}
-	if list, ok := value.([]any); ok {
-		var convertedList []any
-		for index, entry := range list {
-			newKeyPrefix := fmt.Sprintf("%s[%d]", keyPrefix, index)
-			convertedEntry, err := convertToStringKeysRecursive(entry, newKeyPrefix)
-			if err != nil {
-				return nil, err
-			}
-			convertedList = append(convertedList, convertedEntry)
-		}
-		return convertedList, nil
-	}
-	return value, nil
 }
 
 // LoadServices produces a ServiceConfig map from a compose file Dict
