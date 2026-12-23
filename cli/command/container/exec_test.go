@@ -4,14 +4,19 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/docker/cli/cli"
 	"github.com/docker/cli/cli/config/configfile"
+	"github.com/docker/cli/cli/streams"
 	"github.com/docker/cli/internal/test"
 	"github.com/docker/cli/opts"
+	"github.com/moby/moby/api/types"
 	"github.com/moby/moby/client"
 	"gotest.tools/v3/assert"
 	is "gotest.tools/v3/assert/cmp"
@@ -220,6 +225,47 @@ func TestRunExec(t *testing.T) {
 			assert.Check(t, is.Equal(testcase.expectedErr, fakeCLI.ErrBuffer().String()))
 		})
 	}
+}
+
+// TestRunExecDetach verifies that entering the detach key sequence during
+// an interactive exec session returns success without inspecting the exec
+// process's exit status.
+func TestRunExecDetach(t *testing.T) {
+	// TCP wraps errors from the input stream in a net.OpError.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	assert.NilError(t, err)
+	defer func() { _ = listener.Close() }()
+
+	conn, err := net.Dial("tcp", listener.Addr().String())
+	assert.NilError(t, err)
+	defer func() { _ = conn.Close() }()
+
+	server, err := listener.Accept()
+	assert.NilError(t, err)
+	defer func() { _ = server.Close() }()
+
+	fakeCLI := test.NewFakeCli(&fakeClient{
+		execCreateFunc: execCreateWithID,
+		execAttachFunc: func(string, client.ExecAttachOptions) (client.ExecAttachResult, error) {
+			return client.ExecAttachResult{HijackedResponse: client.NewHijackedResponse(conn, types.MediaTypeRawStream)}, nil
+		},
+		execInspectFunc: func(string) (client.ExecInspectResult, error) {
+			return client.ExecInspectResult{}, errors.New("detach should not inspect exec status")
+		},
+	})
+
+	t.Setenv("NORAW", "1")
+	// Send the default detach key sequence (Ctrl+P, Ctrl+Q).
+	fakeCLI.SetIn(streams.NewIn(io.NopCloser(strings.NewReader("\x10\x11"))))
+	fakeCLI.In().SetIsTerminal(true)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	assert.NilError(t, RunExec(ctx, fakeCLI, "the-container", withDefaultOpts(ExecOptions{
+		Interactive: true,
+		TTY:         true,
+	})))
 }
 
 func execCreateWithID(_ string, _ client.ExecCreateOptions) (client.ExecCreateResult, error) {
