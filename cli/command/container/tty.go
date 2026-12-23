@@ -6,14 +6,10 @@ package container
 import (
 	"context"
 	"fmt"
-	"os"
-	gosignal "os/signal"
-	"runtime"
 	"time"
 
 	"github.com/docker/cli/cli/command"
 	"github.com/moby/moby/client"
-	"github.com/moby/sys/signal"
 	"github.com/sirupsen/logrus"
 )
 
@@ -74,42 +70,4 @@ func initTtySize(ctx context.Context, cli command.Cli, id string, isExec bool, r
 			}
 		}()
 	}
-}
-
-// MonitorTtySize updates the container tty size when the terminal tty changes size
-func MonitorTtySize(ctx context.Context, cli command.Cli, id string, isExec bool) error {
-	if runtime.GOOS == "windows" {
-		initTtySize(ctx, cli, id, isExec, resizeTty)
-		go func() {
-			prevH, prevW := cli.Out().GetTtySize()
-			for {
-				time.Sleep(time.Millisecond * 250)
-				h, w := cli.Out().GetTtySize()
-
-				if prevW != w || prevH != h {
-					_ = resizeTty(ctx, cli, id, isExec)
-				}
-				prevH = h
-				prevW = w
-			}
-		}()
-	} else {
-		// Queue SIGWINCH before reading the initial size so we don't miss a
-		// resize while waiting for the daemon to apply it.
-		sigchan := make(chan os.Signal, 1)
-		gosignal.Notify(sigchan, signal.SIGWINCH)
-		initTtySize(ctx, cli, id, isExec, resizeTty)
-		go func() {
-			defer gosignal.Stop(sigchan)
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-sigchan:
-					_ = resizeTty(ctx, cli, id, isExec)
-				}
-			}
-		}()
-	}
-	return nil
 }
