@@ -11,14 +11,21 @@ import (
 func MonitorTtySize(ctx context.Context, cli command.Cli, id string, isExec bool) error {
 	initTtySize(ctx, cli, id, isExec, resizeTty)
 	go func() {
+		ticker := time.NewTicker(250 * time.Millisecond)
+		defer ticker.Stop()
+
 		prevH, prevW := cli.Out().GetTtySize()
 		for {
-			time.Sleep(250 * time.Millisecond)
-			h, w := cli.Out().GetTtySize()
-			if prevW != w || prevH != h {
-				_ = resizeTty(ctx, cli, id, isExec)
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				h, w := cli.Out().GetTtySize()
+				if prevW != w || prevH != h {
+					_ = resizeTty(ctx, cli, id, isExec)
+				}
+				prevH, prevW = h, w
 			}
-			prevH, prevW = h, w
 		}
 	}()
 	return nil
