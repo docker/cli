@@ -1,6 +1,7 @@
 package opts
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -490,4 +491,13 @@ func TestUmaskOpt(t *testing.T) {
 		assert.Assert(t, opt.Value() == nil)
 		assert.Equal(t, opt.String(), "<nil>")
 	})
+}
+
+func TestMemSwapBytesUnmarshalJSON(t *testing.T) {
+	var swap MemSwapBytes
+	assert.NilError(t, json.Unmarshal([]byte(`"1g"`), &swap))
+	assert.Equal(t, swap.Value(), int64(1073741824))
+
+	assert.NilError(t, json.Unmarshal([]byte(`"-1"`), &swap))
+	assert.Equal(t, swap.Value(), int64(-1))
 }
