@@ -178,7 +178,7 @@ func interactiveExec(ctx context.Context, dockerCli command.Cli, execOptions *cl
 		detachKeys:   execOptions.DetachKeys,
 	})
 
-	if execOptions.TTY && dockerCli.In().IsTerminal() {
+	if execOptions.TTY && dockerCli.Out().IsTerminal() {
 		if err := MonitorTtySize(ctx, dockerCli, execID, true); err != nil {
 			_, _ = fmt.Fprintln(dockerCli.Err(), "Error monitoring TTY size:", err)
 		}
