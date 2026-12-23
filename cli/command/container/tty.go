@@ -77,7 +77,14 @@ func initTtySize(ctx context.Context, cli command.Cli, id string, isExec bool, r
 }
 
 // MonitorTtySize updates the container tty size when the terminal tty changes size
+//
+// Deprecated: this function was only intended for internal use and will be removed in the next release.
 func MonitorTtySize(ctx context.Context, cli command.Cli, id string, isExec bool) error {
+	return monitorTTYSize(ctx, cli, id, isExec)
+}
+
+// monitorTTYSize updates the container TTY size when the terminal TTY changes size
+func monitorTTYSize(ctx context.Context, cli command.Cli, id string, isExec bool) error {
 	initTtySize(ctx, cli, id, isExec, resizeTty)
 	if runtime.GOOS == "windows" {
 		go func() {

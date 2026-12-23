@@ -16,7 +16,6 @@ import (
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 	"github.com/moby/sys/signal"
-	"github.com/moby/term"
 	"github.com/spf13/cobra"
 )
 
@@ -118,33 +117,21 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 			in = dockerCli.In()
 		}
 
-		resp, errAttach := dockerCli.Client().ContainerAttach(ctx, c.Container.ID, options)
-		if errAttach != nil {
-			return errAttach
+		resp, err := dockerCli.Client().ContainerAttach(ctx, c.Container.ID, options)
+		if err != nil {
+			return err
 		}
 		defer resp.HijackedResponse.Close()
 
-		cErr := make(chan error, 1)
-
-		go func() {
-			cErr <- func() error {
-				streamer := hijackedIOStreamer{
-					streams:      dockerCli,
-					inputStream:  in,
-					outputStream: dockerCli.Out(),
-					errorStream:  dockerCli.Err(),
-					resp:         resp.HijackedResponse,
-					tty:          c.Container.Config.Tty,
-					detachKeys:   options.DetachKeys,
-				}
-
-				errHijack := streamer.stream(ctx)
-				if errHijack == nil {
-					return errAttach
-				}
-				return errHijack
-			}()
-		}()
+		resultCh := handleStreamAsync(ctx, streamOptions{
+			streams:      dockerCli,
+			inputStream:  in,
+			outputStream: dockerCli.Out(),
+			errorStream:  dockerCli.Err(),
+			resp:         resp.HijackedResponse,
+			tty:          c.Container.Config.Tty,
+			detachKeys:   options.DetachKeys,
+		})
 
 		// 3. We should open a channel for receiving status code of the container
 		// no matter it's detached, removed on daemon side(--rm) or exit normally.
@@ -156,8 +143,9 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 			CheckpointDir: opts.CheckpointDir,
 		})
 		if err != nil {
+			// Cancel streaming and wait for the terminal to be restored.
 			cancelFun()
-			<-cErr
+			<-resultCh
 			if c.Container.HostConfig.AutoRemove {
 				// wait container to be removed
 				<-statusChan
@@ -167,16 +155,17 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 
 		// 5. Wait for attachment to break.
 		if c.Container.Config.Tty && dockerCli.Out().IsTerminal() {
-			if err := MonitorTtySize(ctx, dockerCli, c.Container.ID, false); err != nil {
+			if err := monitorTTYSize(ctx, dockerCli, c.Container.ID, false); err != nil {
 				_, _ = fmt.Fprintln(dockerCli.Err(), "Error monitoring TTY size:", err)
 			}
 		}
-		if attachErr := <-cErr; attachErr != nil {
-			if _, ok := errors.AsType[term.EscapeError](attachErr); ok {
-				// The user entered the detach escape sequence.
-				return nil
-			}
-			return attachErr
+		result := <-resultCh
+		if result.err != nil {
+			return result.err
+		}
+		if result.detached {
+			// The user detached. Don't wait for the container to exit.
+			return nil
 		}
 
 		if status := <-statusChan; status != 0 {

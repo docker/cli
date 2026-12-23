@@ -101,8 +101,8 @@ func RunExec(ctx context.Context, dockerCLI command.Cli, containerIDorName strin
 		return err
 	}
 	if !options.Detach {
-		if err := dockerCLI.In().CheckTty(execOptions.AttachStdin, execOptions.TTY); err != nil {
-			return err
+		if execOptions.AttachStdin && execOptions.TTY && !dockerCLI.In().IsTerminal() {
+			return errors.New("cannot attach stdin to a TTY-enabled container because stdin is not a terminal")
 		}
 	}
 
@@ -168,34 +168,30 @@ func interactiveExec(ctx context.Context, dockerCli command.Cli, execOptions *cl
 	}
 	defer resp.Close()
 
-	errCh := make(chan error, 1)
+	resultCh := handleStreamAsync(ctx, streamOptions{
+		streams:      dockerCli,
+		inputStream:  in,
+		outputStream: out,
+		errorStream:  stderr,
+		resp:         resp.HijackedResponse,
+		tty:          execOptions.TTY,
+		detachKeys:   execOptions.DetachKeys,
+	})
 
-	go func() {
-		defer close(errCh)
-		errCh <- func() error {
-			streamer := hijackedIOStreamer{
-				streams:      dockerCli,
-				inputStream:  in,
-				outputStream: out,
-				errorStream:  stderr,
-				resp:         resp.HijackedResponse,
-				tty:          execOptions.TTY,
-				detachKeys:   execOptions.DetachKeys,
-			}
-
-			return streamer.stream(ctx)
-		}()
-	}()
-
-	if execOptions.TTY && dockerCli.In().IsTerminal() {
-		if err := MonitorTtySize(ctx, dockerCli, execID, true); err != nil {
+	if execOptions.TTY && dockerCli.Out().IsTerminal() {
+		if err := monitorTTYSize(ctx, dockerCli, execID, true); err != nil {
 			_, _ = fmt.Fprintln(dockerCli.Err(), "Error monitoring TTY size:", err)
 		}
 	}
 
-	if err := <-errCh; err != nil {
-		logrus.Debugf("Error hijack: %s", err)
-		return err
+	res := <-resultCh
+	if res.err != nil {
+		logrus.Debugf("Error hijack: %s", res.err)
+		return res.err
+	}
+	if res.detached {
+		// The user detached. Don't wait for the exec process to exit.
+		return nil
 	}
 
 	return getExecExitStatus(ctx, apiClient, execID)
@@ -248,7 +244,7 @@ func parseExec(execOpts ExecOptions, configFile *configfile.ConfigFile) (*client
 	} else {
 		execOptions.DetachKeys = configFile.DetachKeys
 	}
-	if err := validateDetachKeys(execOpts.DetachKeys); err != nil {
+	if err := validateDetachKeys(execOptions.DetachKeys); err != nil {
 		return nil, err
 	}
 	return execOptions, nil

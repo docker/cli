@@ -124,6 +124,30 @@ func TestHeaderFunctions(t *testing.T) {
 			doc:      "truncate",
 			template: `{{ truncate . 2}}`,
 		},
+		{
+			doc:      "slice",
+			template: `{{ slice . 2}}`,
+		},
+		{
+			doc:      "slice out of range",
+			template: `{{ slice . 0 15}}`,
+		},
+		{
+			doc:      "index",
+			template: `{{ index . 0 }}`,
+		},
+		{
+			doc:      "index out of range",
+			template: `{{ index . 15 }}`,
+		},
+		{
+			doc:      "index after split",
+			template: `{{ index (split . "-") 0 }}`,
+		},
+		{
+			doc:      "index after split out of range",
+			template: `{{ index (split . "-") 15 }}`,
+		},
 	}
 
 	for _, tc := range tests {

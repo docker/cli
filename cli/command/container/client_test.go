@@ -30,6 +30,7 @@ type fakeClient struct {
 	inspectFunc             func(string) (client.ContainerInspectResult, error)
 	execInspectFunc         func(execID string) (client.ExecInspectResult, error)
 	execCreateFunc          func(containerID string, options client.ExecCreateOptions) (client.ExecCreateResult, error)
+	execAttachFunc          func(execID string, options client.ExecAttachOptions) (client.ExecAttachResult, error)
 	createContainerFunc     func(options client.ContainerCreateOptions) (client.ContainerCreateResult, error)
 	containerStartFunc      func(containerID string, options client.ContainerStartOptions) (client.ContainerStartResult, error)
 	imagePullFunc           func(ctx context.Context, parentReference string, options client.ImagePullOptions) (client.ImagePullResponse, error)
@@ -85,6 +86,13 @@ func (f *fakeClient) ExecInspect(_ context.Context, execID string, _ client.Exec
 
 func (*fakeClient) ExecStart(context.Context, string, client.ExecStartOptions) (client.ExecStartResult, error) {
 	return client.ExecStartResult{}, nil
+}
+
+func (f *fakeClient) ExecAttach(_ context.Context, execID string, options client.ExecAttachOptions) (client.ExecAttachResult, error) {
+	if f.execAttachFunc != nil {
+		return f.execAttachFunc(execID, options)
+	}
+	return client.ExecAttachResult{}, nil
 }
 
 func (f *fakeClient) ContainerCreate(_ context.Context, options client.ContainerCreateOptions) (client.ContainerCreateResult, error) {

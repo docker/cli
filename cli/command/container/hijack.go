@@ -2,6 +2,7 @@ package container
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"runtime"
@@ -40,9 +41,8 @@ func validateDetachKeys(keys string) error {
 	return nil
 }
 
-// A hijackedIOStreamer handles copying input to and output from streams to the
-// connection.
-type hijackedIOStreamer struct {
+// streamOptions configures streaming input and output over a hijacked connection.
+type streamOptions struct {
 	streams      command.Streams
 	inputStream  io.ReadCloser
 	outputStream io.Writer
@@ -54,45 +54,63 @@ type hijackedIOStreamer struct {
 	detachKeys string
 }
 
-// stream handles setting up the IO and then begins streaming stdin/stdout
-// to/from the hijacked connection, blocking until it is either done reading
-// output, the user inputs the detach key sequence when in TTY mode, or when
-// the given context is cancelled.
-func (h *hijackedIOStreamer) stream(ctx context.Context) error {
-	restoreInput, err := h.setupInput()
+type streamResult struct {
+	detached bool
+	err      error
+}
+
+// handleStreamAsync starts streaming in a separate goroutine and returns a
+// channel that receives the result. The channel is buffered so the
+// goroutine can exit even if the caller stops waiting for the result.
+func handleStreamAsync(ctx context.Context, h streamOptions) <-chan streamResult {
+	resultCh := make(chan streamResult, 1)
+	go func() {
+		resultCh <- handleStream(ctx, h)
+	}()
+	return resultCh
+}
+
+// handleStream sets up IO and streams stdin/stdout to/from the hijacked
+// connection until output completes, the user enters the detach key
+// sequence in TTY mode, or the given context is canceled.
+//
+// The result indicates whether the user detached or an error occurred.
+// A zero-value result indicates normal completion.
+func handleStream(ctx context.Context, opts streamOptions) streamResult {
+	restoreInput, err := setupInput(&opts)
 	if err != nil {
-		return fmt.Errorf("unable to setup input stream: %s", err)
+		return streamResult{err: fmt.Errorf("unable to setup input stream: %s", err)}
 	}
 
 	defer restoreInput()
 
-	outputDone := h.beginOutputStream(restoreInput)
-	inputDone, detached := h.beginInputStream(restoreInput)
+	outputDone := beginOutputStream(&opts, restoreInput)
+	inputDone, detached := beginInputStream(&opts, restoreInput)
 
 	select {
 	case err := <-outputDone:
-		return err
+		return streamResult{err: err}
 	case <-inputDone:
 		// Input stream has closed.
-		if h.outputStream != nil || h.errorStream != nil {
+		if opts.outputStream != nil || opts.errorStream != nil {
 			// Wait for output to complete streaming.
 			select {
 			case err := <-outputDone:
-				return err
+				return streamResult{err: err}
 			case <-ctx.Done():
-				return ctx.Err()
+				return streamResult{err: ctx.Err()}
 			}
 		}
-		return nil
-	case err := <-detached:
+		return streamResult{}
+	case <-detached:
 		// Got a detach key sequence.
-		return err
+		return streamResult{detached: true}
 	case <-ctx.Done():
-		return ctx.Err()
+		return streamResult{err: ctx.Err()}
 	}
 }
 
-func (h *hijackedIOStreamer) setupInput() (restore func(), _ error) {
+func setupInput(h *streamOptions) (restore func(), _ error) {
 	if h.inputStream == nil || !h.tty {
 		// No need to setup input TTY.
 		// The restore func is a nop.
@@ -131,13 +149,14 @@ func (h *hijackedIOStreamer) setupInput() (restore func(), _ error) {
 	return restore, nil
 }
 
-func (h *hijackedIOStreamer) beginOutputStream(restoreInput func()) <-chan error {
+func beginOutputStream(h *streamOptions, restoreInput func()) <-chan error {
 	if h.outputStream == nil && h.errorStream == nil {
 		// There is no need to copy output.
 		return nil
 	}
 
-	outputDone := make(chan error)
+	// Buffer the result so the goroutine can exit even if stream returns early.
+	outputDone := make(chan error, 1)
 	go func() {
 		var err error
 
@@ -164,13 +183,13 @@ func (h *hijackedIOStreamer) beginOutputStream(restoreInput func()) <-chan error
 	return outputDone
 }
 
-func (h *hijackedIOStreamer) beginInputStream(restoreInput func()) (doneC <-chan struct{}, detachedC <-chan error) {
+func beginInputStream(opts *streamOptions, restoreInput func()) (doneC, detachedC <-chan struct{}) {
 	inputDone := make(chan struct{})
-	detached := make(chan error)
+	detached := make(chan struct{})
 
 	go func() {
-		if h.inputStream != nil {
-			_, err := io.Copy(h.resp.Conn, h.inputStream)
+		if opts.inputStream != nil {
+			_, err := io.Copy(opts.resp.Conn, opts.inputStream)
 			// We should restore the terminal as soon as possible
 			// once the connection ends so any following print
 			// messages will be in normal type.
@@ -178,8 +197,10 @@ func (h *hijackedIOStreamer) beginInputStream(restoreInput func()) (doneC <-chan
 
 			logrus.Debug("[hijack] End of stdin")
 
-			if _, ok := err.(term.EscapeError); ok {
-				detached <- err
+			// TCPConn.ReadFrom wraps the escape error in a net.OpError.
+			var escapeErr term.EscapeError
+			if errors.As(err, &escapeErr) {
+				close(detached)
 				return
 			}
 
@@ -191,7 +212,7 @@ func (h *hijackedIOStreamer) beginInputStream(restoreInput func()) (doneC <-chan
 			}
 		}
 
-		if err := h.resp.CloseWrite(); err != nil {
+		if err := opts.resp.CloseWrite(); err != nil {
 			logrus.Debugf("Couldn't send EOF: %s", err)
 		}
 

@@ -11,9 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/containerd/errdefs"
 	dockercli "github.com/docker/cli/cli"
+	"github.com/docker/cli/cli-plugins/metadata"
 	"github.com/docker/cli/cli/command"
 	"github.com/docker/cli/cli/command/commands"
+	"github.com/docker/cli/cli/config/configfile"
 	"github.com/docker/cli/cli/debug"
 	platformsignals "github.com/docker/cli/cmd/docker/internal/signals"
 	"github.com/sirupsen/logrus"
@@ -298,4 +301,39 @@ func TestVisitAll(t *testing.T) {
 	})
 	expected := []string{"sub1sub1", "sub1sub2", "sub1", "sub2", "root"}
 	assert.DeepEqual(t, expected, visited)
+}
+
+type noPluginHelpCLI struct {
+	t *testing.T
+}
+
+func (c noPluginHelpCLI) ConfigFile() *configfile.ConfigFile {
+	c.t.Helper()
+	c.t.Fatal("unexpected plugin resolution for built-in command")
+	return nil
+}
+
+// TestTryRunPluginHelp verifies that help for a built-in subcommand is not
+// delegated to a CLI plugin with the same name.
+//
+// Regression test for https://github.com/docker/cli/issues/4400
+func TestTryRunPluginHelp(t *testing.T) {
+	root := &cobra.Command{Use: "docker"}
+	swarm := &cobra.Command{Use: "swarm"}
+	initCmd := &cobra.Command{Use: "init"}
+
+	root.AddCommand(swarm)
+	swarm.AddCommand(initCmd)
+	root.AddCommand(&cobra.Command{
+		Use: "init",
+		Annotations: map[string]string{
+			metadata.CommandAnnotationPlugin: "true",
+		},
+	})
+
+	// Help for a built-in subcommand must not be delegated to a
+	// plugin with the same name.
+	err := tryRunPluginHelp(noPluginHelpCLI{t: t}, initCmd, []string{"swarm", "init"})
+	assert.Check(t, is.ErrorIs(err, errNotPluginCommand))
+	assert.Check(t, is.ErrorType(err, errdefs.IsNotFound))
 }

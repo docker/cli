@@ -65,18 +65,6 @@ func (opts *ListOpts) Set(value string) error {
 	return nil
 }
 
-// Delete removes the specified element from the slice.
-//
-// Deprecated: this method is no longer used and will be removed in the next release.
-func (opts *ListOpts) Delete(key string) {
-	for i, k := range *opts.values {
-		if k == key {
-			*opts.values = append((*opts.values)[:i], (*opts.values)[i+1:]...)
-			return
-		}
-	}
-}
-
 // GetMap returns the content of values in a map in order to avoid
 // duplicates.
 func (opts *ListOpts) GetMap() map[string]struct{} {
@@ -191,17 +179,6 @@ func ValidateIPAddress(val string) (string, error) {
 		return ip.String(), nil
 	}
 	return "", fmt.Errorf("IP address is not correctly formatted: %s", val)
-}
-
-// ValidateMACAddress validates a MAC address.
-//
-// Deprecated: use [net.ParseMAC]. This function will be removed in the next release.
-func ValidateMACAddress(val string) (string, error) {
-	_, err := net.ParseMAC(strings.TrimSpace(val))
-	if err != nil {
-		return "", err
-	}
-	return val, nil
 }
 
 // ValidateDNSSearch validates domain for resolvconf search configuration.
