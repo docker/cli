@@ -55,8 +55,10 @@ func TestRunAttach(t *testing.T) {
 			d := bytes.Buffer{}
 			c.Stdout = &d
 			c.Stderr = &d
-			_, err := pty.Start(c)
+			ptmx, err := pty.Start(c)
 			assert.NilError(t, err)
+			// Keep the PTY open until docker exits to avoid sending it SIGHUP.
+			defer ptmx.Close()
 
 			done := make(chan error)
 			go func() {
@@ -108,6 +110,32 @@ func TestRunWithCgroupNamespace(t *testing.T) {
 	result := icmd.RunCommand("docker", "run", "--cgroupns=private", "--rm", fixtures.AlpineImage,
 		"cat", "/sys/fs/cgroup/cgroup.controllers")
 	result.Assert(t, icmd.Success)
+}
+
+func TestRunUmask(t *testing.T) {
+	environment.SkipIfDaemonNotLinux(t)
+	skip.If(t, versions.LessThan(environment.DaemonAPIVersion(t), "1.56"))
+
+	testCases := []struct {
+		name     string
+		args     []string
+		expected string
+	}{
+		{name: "unset", expected: "0022\n"},
+		{name: "zero", args: []string{"--umask", "0"}, expected: "0000\n"},
+		{name: "octal-022", args: []string{"--umask", "022"}, expected: "0022\n"},
+		{name: "octal-777", args: []string{"--umask", "777"}, expected: "0777\n"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			args := []string{"run", "--rm", fixtures.AlpineImage, "sh", "-c", "umask"}
+			args = append(args[:2], append(tc.args, args[2:]...)...)
+			result := icmd.RunCommand("docker", args...)
+			result.Assert(t, icmd.Success)
+			assert.Equal(t, result.Stdout(), tc.expected)
+		})
+	}
 }
 
 func TestMountSubvolume(t *testing.T) {

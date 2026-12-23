@@ -73,9 +73,6 @@ func newRunCommand(dockerCLI command.Cli) *cobra.Command {
 	flags.StringVar(&options.platform, "platform", os.Getenv("DOCKER_DEFAULT_PLATFORM"), "Set platform if server is multi-platform capable")
 	_ = flags.SetAnnotation("platform", "version", []string{"1.32"})
 
-	// TODO(thaJeztah): DEPRECATED: remove in v29.1 or v30
-	flags.Bool("disable-content-trust", true, "Skip image verification (deprecated)")
-	_ = flags.MarkDeprecated("disable-content-trust", "support for docker content trust was removed")
 	copts = addFlags(flags)
 
 	_ = cmd.RegisterFlagCompletionFunc("detach-keys", completeDetachKeys)
@@ -126,8 +123,8 @@ func runContainer(ctx context.Context, dockerCli command.Cli, runOpts *runOption
 	config.ArgsEscaped = false
 
 	if !runOpts.detach {
-		if err := dockerCli.In().CheckTty(config.AttachStdin, config.Tty); err != nil {
-			return err
+		if config.AttachStdin && config.Tty && !dockerCli.In().IsTerminal() {
+			return errors.New("cannot attach stdin to a TTY-enabled container because stdin is not a terminal")
 		}
 	} else {
 		if copts.attach.Len() != 0 {
@@ -144,7 +141,7 @@ func runContainer(ctx context.Context, dockerCli command.Cli, runOpts *runOption
 	if detachKeys == "" {
 		detachKeys = dockerCli.ConfigFile().DetachKeys
 	}
-	if err := validateDetachKeys(runOpts.detachKeys); err != nil {
+	if err := validateDetachKeys(detachKeys); err != nil {
 		return err
 	}
 

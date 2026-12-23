@@ -1,5 +1,5 @@
 // FIXME(thaJeztah): remove once we are a module; the go:build directive prevents go from downgrading language version to go1.16:
-//go:build go1.25
+//go:build go1.26
 
 package formatter
 
@@ -46,6 +46,25 @@ func TestContainerPsContext(t *testing.T) {
 			container: container.Summary{Names: []string{"/foobar_baz"}},
 			trunc:     true,
 			expValue:  "foobar_baz",
+			call:      ctx.Names,
+		},
+		{
+			container: container.Summary{Names: []string{"/other/link", "/foobar_baz"}},
+			trunc:     true,
+			expValue:  "foobar_baz",
+			call:      ctx.Names,
+		},
+		{
+			container: container.Summary{Names: []string{"/foobar_baz", "/other/link"}},
+			expValue:  "foobar_baz,other/link",
+			call:      ctx.Names,
+		},
+		{
+			// Names returned by a classic Swarm API are prefixed with the
+			// node-name; see https://github.com/docker/cli/pull/6875
+			container: container.Summary{Names: []string{"/node-1/foobar_baz"}},
+			trunc:     true,
+			expValue:  "node-1/foobar_baz",
 			call:      ctx.Names,
 		},
 		{
@@ -257,6 +276,7 @@ func TestContainerPsContext(t *testing.T) {
 	}
 }
 
+//nolint:dupword // ignore duplicate "ubuntu" in test fixtures
 func TestContainerContextWrite(t *testing.T) {
 	unixTime := time.Now().AddDate(0, 0, -1).Unix()
 	expectedTime := time.Unix(unixTime, 0).String()
@@ -386,6 +406,10 @@ size: 0B
 		{
 			context:  Context{Format: NewContainerFormat(`table {{split .Image ":"}}`, false, false)},
 			expected: "IMAGE\n[ubuntu]\n[ubuntu]\n",
+		},
+		{
+			context:  Context{Format: NewContainerFormat(`table {{slice .Names 0 6}}`, false, false)},
+			expected: "NAMES\nfoobar\nfoobar\n",
 		},
 	}
 

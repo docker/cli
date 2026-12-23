@@ -8,15 +8,14 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/distribution/reference"
 	"github.com/docker/cli/cli/config/configfile"
 	"github.com/docker/cli/cli/config/credentials"
 	configtypes "github.com/docker/cli/cli/config/types"
 	"github.com/docker/cli/cli/hints"
 	"github.com/docker/cli/cli/streams"
 	"github.com/docker/cli/internal/prompt"
+	"github.com/docker/cli/internal/registryauth"
 	"github.com/docker/cli/internal/tui"
-	"github.com/moby/moby/api/pkg/authconfig"
 	registrytypes "github.com/moby/moby/api/types/registry"
 	"github.com/morikuni/aec"
 )
@@ -24,9 +23,10 @@ import (
 const (
 	registerSuggest = "Log in with your Docker ID or email address to push and pull images from Docker Hub. " +
 		"If you don't have a Docker ID, head over to https://hub.docker.com/ to create one."
-	patSuggest = "You can log in with your password or a Personal Access " +
-		"Token (PAT). Using a limited-scope PAT grants better security and is required " +
-		"for organizations using SSO. Learn more at https://docs.docker.com/go/access-tokens/"
+	patOrOatSuggest = "You can use a personal access token (PAT) or organization access token (OAT) instead of a password. " +
+		"Scoped tokens improve security; a PAT is required for password-based login with SSO. " +
+		"When using an OAT, use your organization name as the username. " +
+		"Learn more at https://docs.docker.com/go/access-tokens/"
 )
 
 // authConfigKey is the key used to store credentials for Docker Hub. It is
@@ -123,7 +123,7 @@ func PromptUserForCredentials(ctx context.Context, cli Streams, argUser, argPass
 			// a token instead of a password.
 			_, _ = fmt.Fprintln(cli.Out(), registerSuggest)
 			if hints.Enabled() {
-				_, _ = fmt.Fprintln(cli.Out(), patSuggest)
+				_, _ = fmt.Fprintln(cli.Out(), patOrOatSuggest)
 				_, _ = fmt.Fprintln(cli.Out())
 			}
 		}
@@ -167,8 +167,8 @@ func PromptUserForCredentials(ctx context.Context, cli Streams, argUser, argPass
 
 		if serverAddress == authConfigKey {
 			out := tui.NewOutput(cli.Err())
-			out.PrintNote("A Personal Access Token (PAT) can be used instead.\n" +
-				"To create a PAT, visit " + aec.Underline.Apply("https://app.docker.com/settings") + "\n\n")
+			out.PrintNote("You can use a personal access token (PAT) or organization access token (OAT) instead of a password.\n" +
+				"Learn more at " + aec.Underline.Apply("https://docs.docker.com/go/access-tokens/") + "\n\n")
 		}
 
 		argPassword, err = prompt.ReadInput(ctx, stdIn, cli.Out(), "Password: ")
@@ -195,23 +195,5 @@ func PromptUserForCredentials(ctx context.Context, cli Streams, argUser, argPass
 //
 // [RFC 4648, Section 5]: https://tools.ietf.org/html/rfc4648#section-5
 func RetrieveAuthTokenFromImage(cfg *configfile.ConfigFile, image string) (string, error) {
-	registryRef, err := reference.ParseNormalizedNamed(image)
-	if err != nil {
-		return "", err
-	}
-	authConfig, err := cfg.GetAuthConfig(reference.Domain(registryRef))
-	if err != nil {
-		return "", err
-	}
-
-	return authconfig.Encode(registrytypes.AuthConfig{
-		Username:      authConfig.Username,
-		Password:      authConfig.Password,
-		ServerAddress: authConfig.ServerAddress,
-
-		// TODO(thaJeztah): Are these expected to be included?
-		Auth:          authConfig.Auth,
-		IdentityToken: authConfig.IdentityToken,
-		RegistryToken: authConfig.RegistryToken,
-	})
+	return registryauth.Encoded(context.Background(), cfg, image)
 }

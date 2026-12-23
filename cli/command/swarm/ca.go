@@ -111,9 +111,13 @@ func updateSwarmSpec(spec *swarm.Spec, flags *pflag.FlagSet, opts caOptions) {
 }
 
 func attach(ctx context.Context, dockerCLI command.Cli, opts caOptions) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	apiClient := dockerCLI.Client()
 	errChan := make(chan error, 1)
 	pipeReader, pipeWriter := io.Pipe()
+	defer func() { _ = pipeReader.Close() }()
 
 	go func() {
 		errChan <- progress.RootRotationProgress(ctx, apiClient, pipeWriter)

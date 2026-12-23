@@ -2,6 +2,7 @@ package container
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"runtime"
@@ -137,7 +138,8 @@ func (h *hijackedIOStreamer) beginOutputStream(restoreInput func()) <-chan error
 		return nil
 	}
 
-	outputDone := make(chan error)
+	// Buffer the result so the goroutine can exit even if stream returns early.
+	outputDone := make(chan error, 1)
 	go func() {
 		var err error
 
@@ -166,7 +168,7 @@ func (h *hijackedIOStreamer) beginOutputStream(restoreInput func()) <-chan error
 
 func (h *hijackedIOStreamer) beginInputStream(restoreInput func()) (doneC <-chan struct{}, detachedC <-chan error) {
 	inputDone := make(chan struct{})
-	detached := make(chan error)
+	detached := make(chan error, 1) // Buffer the result so the goroutine can exit even if stream returns early.
 
 	go func() {
 		if h.inputStream != nil {
@@ -178,8 +180,10 @@ func (h *hijackedIOStreamer) beginInputStream(restoreInput func()) (doneC <-chan
 
 			logrus.Debug("[hijack] End of stdin")
 
-			if _, ok := err.(term.EscapeError); ok {
-				detached <- err
+			// TCPConn.ReadFrom wraps the escape error in a net.OpError.
+			var escapeErr term.EscapeError
+			if errors.As(err, &escapeErr) {
+				detached <- escapeErr
 				return
 			}
 

@@ -11,6 +11,7 @@ import (
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 	"github.com/moby/sys/signal"
+	"github.com/moby/term"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 )
@@ -69,6 +70,8 @@ func newAttachCommand(dockerCLI command.Cli) *cobra.Command {
 }
 
 // RunAttach executes an `attach` command
+//
+//nolint:gocyclo
 func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, opts *AttachOptions) error {
 	detachKeys := opts.DetachKeys
 	if detachKeys == "" {
@@ -89,20 +92,12 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 		return err
 	}
 
-	if err := dockerCLI.In().CheckTty(!opts.NoStdin, c.Config.Tty); err != nil {
-		return err
-	}
-
-	options := client.ContainerAttachOptions{
-		Stream:     true,
-		Stdin:      !opts.NoStdin && c.Config.OpenStdin,
-		Stdout:     true,
-		Stderr:     true,
-		DetachKeys: detachKeys,
-	}
-
 	var in io.ReadCloser
-	if options.Stdin {
+	attachStdin := !opts.NoStdin && c.Config.OpenStdin
+	if attachStdin {
+		if c.Config.Tty && !dockerCLI.In().IsTerminal() {
+			return errors.New("cannot attach stdin to a TTY-enabled container because stdin is not a terminal")
+		}
 		in = stdinForAttach(dockerCLI.In())
 	}
 
@@ -117,7 +112,13 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 		defer signal.StopCatch(sigc)
 	}
 
-	res, err := apiClient.ContainerAttach(ctx, containerID, options)
+	res, err := apiClient.ContainerAttach(ctx, containerID, client.ContainerAttachOptions{
+		Stream:     true,
+		Stdin:      attachStdin,
+		Stdout:     true,
+		Stderr:     true,
+		DetachKeys: detachKeys,
+	})
 	if err != nil {
 		return err
 	}
@@ -147,11 +148,15 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 		errorStream:  dockerCLI.Err(),
 		resp:         res.HijackedResponse,
 		tty:          c.Config.Tty,
-		detachKeys:   options.DetachKeys,
+		detachKeys:   detachKeys,
 	}
 
 	// if the context was canceled, this was likely intentional and we shouldn't return an error
 	if err := streamer.stream(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		if _, ok := err.(term.EscapeError); ok {
+			// The user detached. Don't wait for the container to exit.
+			return nil
+		}
 		return err
 	}
 

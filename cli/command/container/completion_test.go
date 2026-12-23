@@ -1,6 +1,8 @@
 package container
 
 import (
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -173,6 +175,109 @@ func TestCompleteLinks(t *testing.T) {
 			containers, directives := comp(&cobra.Command{}, nil, "")
 			assert.Check(t, is.Equal(directives&tc.expDirective, tc.expDirective))
 			assert.Check(t, is.DeepEqual(containers, tc.expOut))
+		})
+	}
+}
+
+func TestCompleteCopy(t *testing.T) {
+	absolutePath := filepath.Join(t.TempDir(), "file")
+	if runtime.GOOS != "windows" {
+		absolutePath += ":name"
+	}
+
+	tests := []struct {
+		name       string
+		args       []string
+		toComplete string
+		directive  cobra.ShellCompDirective
+	}{
+		{
+			name: "empty source",
+		},
+		{
+			name:       "relative source",
+			toComplete: "./",
+		},
+		{
+			name:       "source in home directory",
+			toComplete: "~/",
+		},
+		{
+			name:       "absolute source with colon",
+			toComplete: absolutePath,
+		},
+		{
+			name:       "relative source with colon",
+			toComplete: "./file:name",
+		},
+		{
+			name:       "container source",
+			toComplete: "example:/tmp/",
+			directive:  cobra.ShellCompDirectiveNoFileComp,
+		},
+		{
+			name:       "empty container path",
+			toComplete: "example:",
+			directive:  cobra.ShellCompDirectiveNoFileComp,
+		},
+		{
+			name:       "stdin source",
+			toComplete: "-",
+			directive:  cobra.ShellCompDirectiveNoFileComp,
+		},
+		{
+			name: "empty local destination",
+			args: []string{"example:/tmp/file"},
+		},
+		{
+			name:       "relative destination",
+			args:       []string{"example:/tmp/file"},
+			toComplete: "./",
+		},
+		{
+			name:       "destination in home directory",
+			args:       []string{"example:/tmp/file"},
+			toComplete: "~/",
+		},
+		{
+			name:       "absolute destination with colon",
+			args:       []string{"example:/tmp/file"},
+			toComplete: absolutePath,
+		},
+		{
+			name:       "container destination",
+			args:       []string{"./file"},
+			toComplete: "example:/tmp/",
+			directive:  cobra.ShellCompDirectiveNoFileComp,
+		},
+		{
+			name:      "destination after local source",
+			args:      []string{"./file"},
+			directive: cobra.ShellCompDirectiveNoFileComp,
+		},
+		{
+			name:      "destination after stdin",
+			args:      []string{"-"},
+			directive: cobra.ShellCompDirectiveNoFileComp,
+		},
+		{
+			name:       "stdout destination",
+			args:       []string{"example:/tmp/file"},
+			toComplete: "-",
+			directive:  cobra.ShellCompDirectiveNoFileComp,
+		},
+		{
+			name:      "extra argument",
+			args:      []string{"example:/tmp/file", "./file"},
+			directive: cobra.ShellCompDirectiveNoFileComp,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			completions, directive := completeCopy(nil, tc.args, tc.toComplete)
+			assert.Equal(t, len(completions), 0)
+			assert.Equal(t, directive, tc.directive)
 		})
 	}
 }

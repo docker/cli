@@ -14,7 +14,7 @@ import (
 
 // updateOptions are the options used to update a context.
 type updateOptions struct {
-	description string
+	description *string
 	endpoint    map[string]string
 }
 
@@ -32,12 +32,18 @@ func longUpdateDescription() string {
 }
 
 func newUpdateCommand(dockerCLI command.Cli) *cobra.Command {
-	opts := updateOptions{}
+	var (
+		opts        updateOptions
+		description string
+	)
 	cmd := &cobra.Command{
 		Use:   "update [OPTIONS] CONTEXT",
 		Short: "Update a context",
 		Args:  cli.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("description") {
+				opts.description = &description
+			}
 			return runUpdate(dockerCLI, args[0], opts)
 		},
 		Long:                  longUpdateDescription(),
@@ -45,7 +51,7 @@ func newUpdateCommand(dockerCLI command.Cli) *cobra.Command {
 		DisableFlagsInUseLine: true,
 	}
 	flags := cmd.Flags()
-	flags.StringVar(&opts.description, "description", "", "Description of the context")
+	flags.StringVar(&description, "description", "", "Description of the context")
 	flags.StringToStringVar(&opts.endpoint, "docker", nil, "set the docker endpoint")
 	return cmd
 }
@@ -64,8 +70,8 @@ func runUpdate(dockerCLI command.Cli, name string, opts updateOptions) error {
 	if err != nil {
 		return err
 	}
-	if opts.description != "" {
-		dockerContext.Description = opts.description
+	if opts.description != nil {
+		dockerContext.Description = *opts.description
 	}
 
 	c.Metadata = dockerContext
