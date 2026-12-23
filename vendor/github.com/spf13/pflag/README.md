@@ -1,20 +1,58 @@
-[![Build Status](https://travis-ci.org/spf13/pflag.svg?branch=master)](https://travis-ci.org/spf13/pflag)
-[![Go Report Card](https://goreportcard.com/badge/github.com/spf13/pflag)](https://goreportcard.com/report/github.com/spf13/pflag)
-[![GoDoc](https://godoc.org/github.com/spf13/pflag?status.svg)](https://godoc.org/github.com/spf13/pflag)
+<p align="center">
+  <a href="https://pflag.spf13.com">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset=".github/pflag-logo-dark.svg">
+      <source media="(prefers-color-scheme: light)" srcset=".github/pflag-logo-light.svg">
+      <img src=".github/pflag-logo-dark.svg" alt="pflag — POSIX/GNU-style flags for Go" width="220" height="56">
+    </picture>
+  </a>
+</p>
 
-## Description
+<p align="center">
+  Drop-in replacement for Go's <code>flag</code> package implementing POSIX/GNU-style <code>--flags</code>, shorthands, and slices.
+</p>
 
-pflag is a drop-in replacement for Go's flag package, implementing
-POSIX/GNU-style --flags.
+<p align="center">
+  <a href="https://pflag.spf13.com">Website</a> ·
+  <a href="https://pflag.spf13.com/docs/">Docs</a> ·
+  <a href="https://pkg.go.dev/github.com/spf13/pflag">Go Reference</a> ·
+  <a href="https://github.com/spf13/pflag/network/dependents">Used by 378k+ repos</a> ·
+  <a href="https://github.com/sponsors/spf13">Sponsor</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/spf13/pflag/actions/workflows/ci.yaml"><img alt="CI" src="https://github.com/spf13/pflag/actions/workflows/ci.yaml/badge.svg"></a>
+  <a href="https://pkg.go.dev/github.com/spf13/pflag"><img alt="Go Reference" src="https://img.shields.io/badge/go-reference-007D9C?style=flat-square&amp;logo=go&amp;logoColor=white"></a>
+  <a href="https://go.dev/doc/devel/release"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/spf13/pflag?style=flat-square&amp;logo=go&amp;logoColor=white"></a>
+  <a href="LICENSE"><img alt="License: BSD-3-Clause" src="https://img.shields.io/badge/license-BSD--3--Clause-blue?style=flat-square"></a>
+</p>
+
+## Quickstart
+
+```sh
+go get github.com/spf13/pflag
+```
+
+```go
+package main
+
+import (
+	"fmt"
+
+	flag "github.com/spf13/pflag"
+)
+
+func main() {
+	name := flag.StringP("name", "n", "world", "who to greet")
+	tags := flag.StringSlice("tag", nil, "repeatable, comma-separated tags")
+	flag.Parse()
+	fmt.Println(*name, *tags) // go run . -n gopher --tag cli --tag posix
+}
+```
 
 pflag is compatible with the [GNU extensions to the POSIX recommendations
 for command-line options][1]. For a more precise description, see the
-"Command-line flag syntax" section below.
-
-[1]: http://www.gnu.org/software/libc/manual/html_node/Argument-Syntax.html
-
-pflag is available under the same style of BSD license as the Go language,
-which can be found in the LICENSE file.
+[Command line flag syntax](#command-line-flag-syntax) section below.
 
 ## Installation
 
@@ -22,11 +60,22 @@ pflag is available using the standard `go get` command.
 
 Install by running:
 
-    go get github.com/spf13/pflag
+    go get github.com/spf13/pflag@latest
 
 Run tests by running:
 
     go test github.com/spf13/pflag
+
+## Adoption
+
+| Stars | Direct Go modules | GitHub repos depending on it |
+| :---: | :---------------: | :--------------------------: |
+| 2.8k+ |       27k+        |            378k+             |
+
+Powering [Kubernetes](https://github.com/kubernetes/kubernetes),
+[Helm](https://github.com/helm/helm), and
+[Cobra](https://github.com/spf13/cobra), among
+[378k+ repositories](https://github.com/spf13/pflag/network/dependents).
 
 ## Usage
 
@@ -179,6 +228,25 @@ Flag parsing stops after the terminator "--". Unlike the flag package,
 flags can be interspersed with arguments anywhere on the command line
 before this terminator.
 
+To stop parsing at the first non-flag argument, call
+`flag.SetInterspersed(false)` before `flag.Parse()`, or use
+`flags.SetInterspersed(false)` on a `FlagSet`. This is useful for wrappers
+that pass a command and its remaining arguments through unchanged:
+
+```go
+flags := flag.NewFlagSet("wrapper", flag.ContinueOnError)
+verbose := flags.Bool("verbose", false, "verbose output")
+flags.SetInterspersed(false)
+if err := flags.Parse([]string{"--verbose", "echo", "--verbose", "hello"}); err != nil {
+	panic(err)
+}
+fmt.Println(*verbose)     // true
+fmt.Println(flags.Args()) // [echo --verbose hello]
+```
+
+The second `--verbose` belongs to `echo`, so it is left in `flags.Args()`
+along with every argument after the command, even if it names a known flag.
+
 Integer flags accept 1234, 0664, 0x1234 and may be negative.
 Boolean flags (in their long form) accept 1, 0, t, f, true, false,
 TRUE, FALSE, True, False.
@@ -249,13 +317,35 @@ flags.MarkHidden("secretFlag")
 ## Disable sorting of flags
 `pflag` allows you to disable sorting of flags for help and usage message.
 
+`SortFlags` is a field on `FlagSet`, not a package-level variable. To disable
+sorting on the default `CommandLine` flag set, use `pflag.CommandLine.SortFlags`.
+
 **Example**:
 ```go
-flags.BoolP("verbose", "v", false, "verbose output")
-flags.String("coolflag", "yeaah", "it's really cool flag")
-flags.Int("usefulflag", 777, "sometimes it's very useful")
-flags.SortFlags = false
-flags.PrintDefaults()
+package main
+
+import (
+	"fmt"
+
+	"github.com/spf13/pflag"
+)
+
+func main() {
+	flags := pflag.NewFlagSet("example", pflag.ContinueOnError)
+	flags.BoolP("verbose", "v", false, "verbose output")
+	flags.String("coolflag", "yeaah", "it's really cool flag")
+	flags.Int("usefulflag", 777, "sometimes it's very useful")
+	flags.SortFlags = false
+	flags.PrintDefaults()
+	fmt.Println()
+}
+```
+
+For the default `CommandLine` flag set:
+
+```go
+pflag.CommandLine.SortFlags = false
+pflag.PrintDefaults()
 ```
 **Output**:
 ```
@@ -271,12 +361,15 @@ to support flags defined by third-party dependencies (e.g. `golang/glog`).
 
 **Example**: You want to add the Go flags to the `CommandLine` flagset
 ```go
+package main
+
 import (
 	goflag "flag"
+
 	flag "github.com/spf13/pflag"
 )
 
-var ip *int = flag.Int("flagname", 1234, "help message for flagname")
+var ip = flag.Int("flagname", 1234, "help message for flagname")
 
 func main() {
 	flag.CommandLine.AddGoFlagSet(goflag.CommandLine)
@@ -296,17 +389,22 @@ will result in the `-v` flag being ignored. This happens because of the way pfla
 To work around this, you can use the `ParseSkippedFlags` function, which ensures that go test's flags are parsed separately using the standard flag package.
 
 **Example**: You want to parse go test flags that are otherwise ignore by `pflag.Parse()`
+
 ```go
+package main
+
 import (
 	goflag "flag"
+    "os"
+
 	flag "github.com/spf13/pflag"
 )
 
-var ip *int = flag.Int("flagname", 1234, "help message for flagname")
+var ip = flag.Int("flagname", 1234, "help message for flagname")
 
 func main() {
 	flag.CommandLine.AddGoFlagSet(goflag.CommandLine)
-    flag.ParseSkippedFlags(os.Args[1:], goflag.CommandLine)
+	flag.ParseSkippedFlags(os.Args[1:], goflag.CommandLine)
 	flag.Parse()
 }
 ```
@@ -314,10 +412,30 @@ func main() {
 ## More info
 
 You can see the full reference documentation of the pflag package
-[at godoc.org][3], or through go's standard documentation system by
-running `godoc -http=:6060` and browsing to
-[http://localhost:6060/pkg/github.com/spf13/pflag][2] after
-installation.
+at [pkg.go.dev][2], or through go's standard documentation system by
+cloning the repository and running `go doc -http` in it.
 
-[2]: http://localhost:6060/pkg/github.com/spf13/pflag
-[3]: http://godoc.org/github.com/spf13/pflag
+## Works together · spf13 Go ecosystem
+
+| Project | What it gives you |
+| --- | --- |
+| [Cobra](https://cobra.dev) | A Commander for modern Go CLIs: commands, subcommands, flags, completion, and docs |
+| [Viper](https://viper.spf13.com) | Go configuration with fangs: files, env vars, flags, and remote stores |
+| [pflag](https://pflag.spf13.com) | POSIX/GNU-style `--flags`, shorthands, and slices for Go (this repo) |
+| [Afero](https://afero.spf13.com) | The universal filesystem abstraction for Go |
+| [FileFlow](https://fileflow.spf13.com) | Safe, atomic file transfers across drives |
+| [Pathologize](https://pathologize.spf13.com) | Fix what ails your file paths |
+
+## License
+
+pflag is available under the same style of BSD license as the Go language,
+which can be found in the [LICENSE](LICENSE) file.
+
+## Sponsor
+
+pflag is maintained in the open and used by hundreds of thousands of
+projects. If it saves you time, consider
+[sponsoring its development](https://github.com/sponsors/spf13).
+
+[1]: https://sourceware.org/glibc/manual/latest/html_node/Argument-Syntax.html
+[2]: https://pkg.go.dev/github.com/spf13/pflag

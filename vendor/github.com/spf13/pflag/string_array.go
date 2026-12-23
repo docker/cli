@@ -30,18 +30,14 @@ func (s *stringArrayValue) Append(val string) error {
 
 func (s *stringArrayValue) Replace(val []string) error {
 	out := make([]string, len(val))
-	for i, d := range val {
-		out[i] = d
-	}
+	copy(out, val)
 	*s.value = out
 	return nil
 }
 
 func (s *stringArrayValue) GetSlice() []string {
 	out := make([]string, len(*s.value))
-	for i, d := range *s.value {
-		out[i] = d
-	}
+	copy(out, *s.value)
 	return out
 }
 
@@ -72,7 +68,7 @@ func (f *FlagSet) GetStringArray(name string) ([]string, error) {
 	return val.([]string), nil
 }
 
-// StringArrayVar defines a string flag with specified name, default value, and usage string.
+// StringArrayVar defines a []string flag with specified name, default value, and usage string.
 // The argument p points to a []string variable in which to store the values of the multiple flags.
 // The value of each argument will not try to be separated by comma. Use a StringSlice for that.
 func (f *FlagSet) StringArrayVar(p *[]string, name string, value []string, usage string) {
@@ -84,7 +80,7 @@ func (f *FlagSet) StringArrayVarP(p *[]string, name, shorthand string, value []s
 	f.VarP(newStringArrayValue(value, p), name, shorthand, usage)
 }
 
-// StringArrayVar defines a string flag with specified name, default value, and usage string.
+// StringArrayVar defines a []string flag with specified name, default value, and usage string.
 // The argument p points to a []string variable in which to store the value of the flag.
 // The value of each argument will not try to be separated by comma. Use a StringSlice for that.
 func StringArrayVar(p *[]string, name string, value []string, usage string) {
@@ -96,7 +92,7 @@ func StringArrayVarP(p *[]string, name, shorthand string, value []string, usage 
 	CommandLine.VarP(newStringArrayValue(value, p), name, shorthand, usage)
 }
 
-// StringArray defines a string flag with specified name, default value, and usage string.
+// StringArray defines a []string flag with specified name, default value, and usage string.
 // The return value is the address of a []string variable that stores the value of the flag.
 // The value of each argument will not try to be separated by comma. Use a StringSlice for that.
 func (f *FlagSet) StringArray(name string, value []string, usage string) *[]string {
@@ -112,7 +108,7 @@ func (f *FlagSet) StringArrayP(name, shorthand string, value []string, usage str
 	return &p
 }
 
-// StringArray defines a string flag with specified name, default value, and usage string.
+// StringArray defines a []string flag with specified name, default value, and usage string.
 // The return value is the address of a []string variable that stores the value of the flag.
 // The value of each argument will not try to be separated by comma. Use a StringSlice for that.
 func StringArray(name string, value []string, usage string) *[]string {

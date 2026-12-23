@@ -11,6 +11,9 @@ tool (
 	golang.org/x/mod/modfile // for module compatibility check
 )
 
+// FIXME(thaJeztah): testing https://github.com/spf13/pflag/pull/573 (update_bool_flags branch)
+replace github.com/spf13/pflag => github.com/thaJeztah/pflag v1.0.3-0.20261220145425-2cce7b8d973f
+
 require (
 	dario.cat/mergo v1.0.2
 	github.com/containerd/errdefs v1.0.0
@@ -50,7 +53,7 @@ require (
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/sirupsen/logrus v1.10.2
 	github.com/spf13/cobra v1.10.2
-	github.com/spf13/pflag v1.0.10
+	github.com/spf13/pflag v1.1.0
 	github.com/tonistiigi/go-rosetta v0.0.0-20220804170347-3f4430f2d346
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0
 	go.opentelemetry.io/otel v1.48.0
