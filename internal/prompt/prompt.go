@@ -10,7 +10,6 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/docker/cli/cli/streams"
 	"github.com/moby/term"
 )
 
@@ -24,21 +23,19 @@ func (e cancelledErr) Error() string {
 
 func (cancelledErr) Cancelled() {}
 
-// DisableInputEcho disables input echo on the provided streams.In.
+// DisableInputEcho disables input echo on the terminal identified by fd.
 // This is useful when the user provides sensitive information like passwords.
 // The function returns a restore function that should be called to restore the
 // terminal state.
-//
-// TODO(thaJeztah): implement without depending on streams?
-func DisableInputEcho(ins *streams.In) (restore func() error, _ error) {
-	oldState, err := term.SaveState(ins.FD())
+func DisableInputEcho(fd uintptr) (restore func() error, _ error) {
+	oldState, err := term.SaveState(fd)
 	if err != nil {
 		return nil, err
 	}
 	restore = func() error {
-		return term.RestoreTerminal(ins.FD(), oldState)
+		return term.RestoreTerminal(fd, oldState)
 	}
-	return restore, term.DisableEcho(ins.FD(), oldState)
+	return restore, term.DisableEcho(fd, oldState)
 }
 
 // ReadInput requests input from the user.
@@ -87,17 +84,19 @@ func Confirm(ctx context.Context, in io.Reader, out io.Writer, message string) (
 
 	_, _ = out.Write([]byte(message))
 
-	// On Windows, force the use of the regular OS stdin stream.
+	// On Windows, use os.Stdin directly to bypass legacy console emulation.
 	//
-	// StdStreams() may wrap stdin with windowsconsole.NewAnsiReader to
-	// emulate VT input on consoles that do not support it natively, but
-	// that wrapper has historically caused interactive prompts to hang
+	// term.StdStreams() may wrap stdin with windowsconsole.NewAnsiReader to
+	// emulate VT input on consoles that do not support it natively.
+	// This wrapper has historically caused interactive prompts to hang
 	// or behave incorrectly.
 	//
 	// See:
 	// - https://github.com/moby/moby/issues/14336
 	// - https://github.com/moby/moby/issues/14210
 	// - https://github.com/moby/moby/pull/17738
+	//
+	// TODO(thaJeztah): Revisit this workaround once moby/term no longer requires legacy Windows console emulation.
 	if runtime.GOOS == "windows" {
 		in = os.Stdin
 	}
