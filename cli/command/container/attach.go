@@ -185,9 +185,8 @@ func resizeTTY(ctx context.Context, dockerCli command.Cli, containerID string) {
 	// require the user to manually resize or hit enter.
 	resizeTTYTo(ctx, dockerCli.Client(), containerID, height+1, width+1, false)
 
-	// After the above resizing occurs, the call to MonitorTtySize below will handle resetting back
-	// to the actual size.
-	if err := MonitorTtySize(ctx, dockerCli, containerID, false); err != nil {
+	// The call to monitorTTYSize below resets the TTY to its actual size.
+	if err := monitorTTYSize(ctx, dockerCli, containerID, false); err != nil {
 		logrus.Debugf("Error monitoring TTY size: %s", err)
 	}
 }
