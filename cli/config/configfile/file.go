@@ -16,7 +16,7 @@ import (
 
 	"github.com/docker/cli/cli/config/credentials"
 	"github.com/docker/cli/cli/config/memorystore"
-	"github.com/docker/cli/cli/config/types"
+	"github.com/moby/moby/api/types/registry"
 	"github.com/sirupsen/logrus"
 )
 
@@ -50,31 +50,31 @@ func getAuthConfigKey(domainName string) string {
 
 // ConfigFile ~/.docker/config.json file info
 type ConfigFile struct {
-	AuthConfigs          map[string]types.AuthConfig  `json:"auths"`
-	HTTPHeaders          map[string]string            `json:"HttpHeaders,omitempty"`
-	PsFormat             string                       `json:"psFormat,omitempty"`
-	ImagesFormat         string                       `json:"imagesFormat,omitempty"`
-	NetworksFormat       string                       `json:"networksFormat,omitempty"`
-	PluginsFormat        string                       `json:"pluginsFormat,omitempty"`
-	VolumesFormat        string                       `json:"volumesFormat,omitempty"`
-	StatsFormat          string                       `json:"statsFormat,omitempty"`
-	DetachKeys           string                       `json:"detachKeys,omitempty"`
-	CredentialsStore     string                       `json:"credsStore,omitempty"`
-	CredentialHelpers    map[string]string            `json:"credHelpers,omitempty"`
-	Filename             string                       `json:"-"` // Note: for internal use only
-	ServiceInspectFormat string                       `json:"serviceInspectFormat,omitempty"`
-	ServicesFormat       string                       `json:"servicesFormat,omitempty"`
-	TasksFormat          string                       `json:"tasksFormat,omitempty"`
-	SecretFormat         string                       `json:"secretFormat,omitempty"`
-	ConfigFormat         string                       `json:"configFormat,omitempty"`
-	NodesFormat          string                       `json:"nodesFormat,omitempty"`
-	PruneFilters         []string                     `json:"pruneFilters,omitempty"`
-	Proxies              map[string]ProxyConfig       `json:"proxies,omitempty"`
-	CurrentContext       string                       `json:"currentContext,omitempty"`
-	CLIPluginsExtraDirs  []string                     `json:"cliPluginsExtraDirs,omitempty"`
-	Plugins              map[string]map[string]string `json:"plugins,omitempty"`
-	Aliases              map[string]string            `json:"aliases,omitempty"`
-	Features             map[string]string            `json:"features,omitempty"`
+	AuthConfigs          map[string]registry.AuthConfig `json:"auths"`
+	HTTPHeaders          map[string]string              `json:"HttpHeaders,omitempty"`
+	PsFormat             string                         `json:"psFormat,omitempty"`
+	ImagesFormat         string                         `json:"imagesFormat,omitempty"`
+	NetworksFormat       string                         `json:"networksFormat,omitempty"`
+	PluginsFormat        string                         `json:"pluginsFormat,omitempty"`
+	VolumesFormat        string                         `json:"volumesFormat,omitempty"`
+	StatsFormat          string                         `json:"statsFormat,omitempty"`
+	DetachKeys           string                         `json:"detachKeys,omitempty"`
+	CredentialsStore     string                         `json:"credsStore,omitempty"`
+	CredentialHelpers    map[string]string              `json:"credHelpers,omitempty"`
+	Filename             string                         `json:"-"` // Note: for internal use only
+	ServiceInspectFormat string                         `json:"serviceInspectFormat,omitempty"`
+	ServicesFormat       string                         `json:"servicesFormat,omitempty"`
+	TasksFormat          string                         `json:"tasksFormat,omitempty"`
+	SecretFormat         string                         `json:"secretFormat,omitempty"`
+	ConfigFormat         string                         `json:"configFormat,omitempty"`
+	NodesFormat          string                         `json:"nodesFormat,omitempty"`
+	PruneFilters         []string                       `json:"pruneFilters,omitempty"`
+	Proxies              map[string]ProxyConfig         `json:"proxies,omitempty"`
+	CurrentContext       string                         `json:"currentContext,omitempty"`
+	CLIPluginsExtraDirs  []string                       `json:"cliPluginsExtraDirs,omitempty"`
+	Plugins              map[string]map[string]string   `json:"plugins,omitempty"`
+	Aliases              map[string]string              `json:"aliases,omitempty"`
+	Features             map[string]string              `json:"features,omitempty"`
 }
 
 type configEnvAuth struct {
@@ -114,7 +114,7 @@ type ProxyConfig struct {
 // New initializes an empty configuration file for the given filename 'fn'
 func New(fn string) *ConfigFile {
 	return &ConfigFile{
-		AuthConfigs: make(map[string]types.AuthConfig),
+		AuthConfigs: make(map[string]registry.AuthConfig),
 		HTTPHeaders: make(map[string]string),
 		Filename:    fn,
 		Plugins:     make(map[string]map[string]string),
@@ -152,9 +152,9 @@ func (c *ConfigFile) ContainsAuth() bool {
 }
 
 // GetAuthConfigs returns the mapping of repo to auth configuration
-func (c *ConfigFile) GetAuthConfigs() map[string]types.AuthConfig {
+func (c *ConfigFile) GetAuthConfigs() map[string]registry.AuthConfig {
 	if c.AuthConfigs == nil {
-		c.AuthConfigs = make(map[string]types.AuthConfig)
+		c.AuthConfigs = make(map[string]registry.AuthConfig)
 	}
 	return c.AuthConfigs
 }
@@ -163,7 +163,7 @@ func (c *ConfigFile) GetAuthConfigs() map[string]types.AuthConfig {
 // the given writer
 func (c *ConfigFile) SaveToWriter(writer io.Writer) error {
 	// Encode sensitive data into a new/temp struct
-	tmpAuthConfigs := make(map[string]types.AuthConfig, len(c.AuthConfigs))
+	tmpAuthConfigs := make(map[string]registry.AuthConfig, len(c.AuthConfigs))
 	for k, authConfig := range c.AuthConfigs {
 		authCopy := authConfig
 		// encode and save the authstring, while blanking out the original fields
@@ -280,7 +280,7 @@ func (c *ConfigFile) ParseProxyConfig(host string, runOpts map[string]*string) m
 }
 
 // encodeAuth creates a base64 encoded string to containing authorization information
-func encodeAuth(authConfig *types.AuthConfig) string {
+func encodeAuth(authConfig *registry.AuthConfig) string {
 	if authConfig.Username == "" && authConfig.Password == "" {
 		return ""
 	}
@@ -349,7 +349,7 @@ func (c *ConfigFile) GetCredentialsStore(registryHostname string) credentials.St
 	return envStore
 }
 
-func parseEnvConfig(v string) (map[string]types.AuthConfig, error) {
+func parseEnvConfig(v string) (map[string]registry.AuthConfig, error) {
 	envConfig := &configEnv{}
 	decoder := json.NewDecoder(strings.NewReader(v))
 	decoder.DisallowUnknownFields()
@@ -360,7 +360,7 @@ func parseEnvConfig(v string) (map[string]types.AuthConfig, error) {
 		return nil, errors.New("DOCKER_AUTH_CONFIG does not support more than one JSON object")
 	}
 
-	authConfigs := make(map[string]types.AuthConfig)
+	authConfigs := make(map[string]registry.AuthConfig)
 	for addr, envAuth := range envConfig.AuthConfigs {
 		if envAuth.Auth == "" {
 			return nil, fmt.Errorf("DOCKER_AUTH_CONFIG environment variable is missing key `auth` for %s", addr)
@@ -369,7 +369,7 @@ func parseEnvConfig(v string) (map[string]types.AuthConfig, error) {
 		if err != nil {
 			return nil, err
 		}
-		authConfigs[addr] = types.AuthConfig{
+		authConfigs[addr] = registry.AuthConfig{
 			Username:      username,
 			Password:      password,
 			ServerAddress: addr,
@@ -384,7 +384,7 @@ var newNativeStore = func(configFile *ConfigFile, helperSuffix string) credentia
 }
 
 // GetAuthConfig for a repository from the credential store
-func (c *ConfigFile) GetAuthConfig(registryHostname string) (types.AuthConfig, error) {
+func (c *ConfigFile) GetAuthConfig(registryHostname string) (registry.AuthConfig, error) {
 	acKey := getAuthConfigKey(registryHostname)
 	return c.GetCredentialsStore(acKey).Get(acKey)
 }
@@ -403,9 +403,9 @@ func getConfiguredCredentialStore(c *ConfigFile, registryHostname string) string
 
 // GetAllCredentials returns all of the credentials stored in all of the
 // configured credential stores.
-func (c *ConfigFile) GetAllCredentials() (map[string]types.AuthConfig, error) {
-	auths := make(map[string]types.AuthConfig)
-	addAll := func(from map[string]types.AuthConfig) {
+func (c *ConfigFile) GetAllCredentials() (map[string]registry.AuthConfig, error) {
+	auths := make(map[string]registry.AuthConfig)
+	addAll := func(from map[string]registry.AuthConfig) {
 		maps.Copy(auths, from)
 	}
 

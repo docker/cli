@@ -4,14 +4,13 @@ import (
 	"context"
 
 	"github.com/distribution/reference"
-	"github.com/docker/cli/cli/config/types"
 	"github.com/moby/moby/api/pkg/authconfig"
-	registrytypes "github.com/moby/moby/api/types/registry"
+	"github.com/moby/moby/api/types/registry"
 )
 
 type AuthConfigProvider interface {
 	// GetAuthConfig for a repository from the credential store.
-	GetAuthConfig(registryHostname string) (types.AuthConfig, error)
+	GetAuthConfig(registryHostname string) (registry.AuthConfig, error)
 }
 
 // Encoded retrieves an encoded auth token given a
@@ -30,12 +29,5 @@ func Encoded(ctx context.Context, cfg AuthConfigProvider, image string) (string,
 		return "", err
 	}
 
-	return authconfig.Encode(registrytypes.AuthConfig{
-		Username:      authConfig.Username,
-		Password:      authConfig.Password,
-		ServerAddress: authConfig.ServerAddress,
-		Auth:          authConfig.Auth,
-		IdentityToken: authConfig.IdentityToken,
-		RegistryToken: authConfig.RegistryToken,
-	})
+	return authconfig.Encode(authConfig)
 }
