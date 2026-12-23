@@ -78,8 +78,8 @@ func initTtySize(ctx context.Context, cli command.Cli, id string, isExec bool, r
 
 // MonitorTtySize updates the container tty size when the terminal tty changes size
 func MonitorTtySize(ctx context.Context, cli command.Cli, id string, isExec bool) error {
-	initTtySize(ctx, cli, id, isExec, resizeTty)
 	if runtime.GOOS == "windows" {
+		initTtySize(ctx, cli, id, isExec, resizeTty)
 		go func() {
 			prevH, prevW := cli.Out().GetTtySize()
 			for {
@@ -94,11 +94,20 @@ func MonitorTtySize(ctx context.Context, cli command.Cli, id string, isExec bool
 			}
 		}()
 	} else {
+		// Queue SIGWINCH before reading the initial size so we don't miss a
+		// resize while waiting for the daemon to apply it.
 		sigchan := make(chan os.Signal, 1)
 		gosignal.Notify(sigchan, signal.SIGWINCH)
+		initTtySize(ctx, cli, id, isExec, resizeTty)
 		go func() {
-			for range sigchan {
-				_ = resizeTty(ctx, cli, id, isExec)
+			defer gosignal.Stop(sigchan)
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-sigchan:
+					_ = resizeTty(ctx, cli, id, isExec)
+				}
 			}
 		}()
 	}

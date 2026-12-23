@@ -5,14 +5,63 @@ package container
 import (
 	"context"
 	"os"
+	"os/signal"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/creack/pty"
+	"github.com/docker/cli/cli/streams"
+	"github.com/docker/cli/internal/test"
 	"github.com/moby/moby/client"
 	"golang.org/x/sys/unix"
 	"gotest.tools/v3/assert"
 )
+
+func TestMonitorTtySizeDuringInitialResize(t *testing.T) {
+	p, tty, err := pty.Open()
+	assert.NilError(t, err)
+	t.Cleanup(func() {
+		tty.Close()
+		p.Close()
+	})
+	assert.NilError(t, pty.Setsize(tty, &pty.Winsize{Rows: 24, Cols: 80}))
+
+	// Wait for signal delivery before the initial resize returns. Otherwise a
+	// late subscription could still receive the signal and mask the race.
+	winch := make(chan os.Signal, 1)
+	signal.Notify(winch, unix.SIGWINCH)
+	defer signal.Stop(winch)
+
+	resized := make(chan client.ExecResizeOptions, 1)
+	cli := test.NewFakeCli(&fakeClient{
+		containerExecResizeFunc: func(_ string, opts client.ExecResizeOptions) (client.ExecResizeResult, error) {
+			if opts.Width == 80 {
+				assert.NilError(t, pty.Setsize(tty, &pty.Winsize{Rows: 30, Cols: 100}))
+				assert.NilError(t, unix.Kill(os.Getpid(), unix.SIGWINCH))
+				select {
+				case <-winch:
+				case <-time.After(5 * time.Second):
+					t.Fatal("timed out waiting for SIGWINCH")
+				}
+			} else {
+				select {
+				case resized <- opts:
+				default:
+				}
+			}
+			return client.ExecResizeResult{}, nil
+		},
+	})
+	cli.SetOut(streams.NewOut(tty))
+	assert.NilError(t, MonitorTtySize(t.Context(), cli, "exec-id", true))
+	select {
+	case opts := <-resized:
+		assert.Equal(t, opts, client.ExecResizeOptions{Height: 30, Width: 100})
+	case <-time.After(5 * time.Second):
+		t.Fatal("missed terminal resize during initialization")
+	}
+}
 
 func TestIgnoredSignals(t *testing.T) {
 	ignoredSignals := []syscall.Signal{unix.SIGPIPE, unix.SIGCHLD, unix.SIGURG}
