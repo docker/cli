@@ -288,7 +288,6 @@ func TestVisitAll(t *testing.T) {
 }
 
 type noPluginHelpCLI struct {
-	command.Cli
 	t *testing.T
 }
 
@@ -319,5 +318,6 @@ func TestTryRunPluginHelp(t *testing.T) {
 	// Help for a built-in subcommand must not be delegated to a
 	// plugin with the same name.
 	err := tryRunPluginHelp(noPluginHelpCLI{t: t}, initCmd, []string{"swarm", "init"})
-	assert.ErrorIs(t, err, errdefs.ErrNotFound)
+	assert.Check(t, is.ErrorIs(err, errNotPluginCommand))
+	assert.Check(t, is.ErrorType(err, errdefs.IsNotFound))
 }
