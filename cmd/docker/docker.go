@@ -97,7 +97,19 @@ func dockerMain(ctx context.Context) error {
 	logrus.SetOutput(dockerCli.Err())
 	otel.SetErrorHandler(debug.OTELErrorHandler)
 
-	return runDocker(ctx, dockerCli)
+	err = runDocker(ctx, dockerCli)
+	if errors.Is(err, context.Canceled) {
+		// Recover the signal-specific cancellation cause when a command
+		// or dependency returns a generic cancellation error.
+		//
+		// We're not using errdefs.IsCanceled here, because it also
+		// handles other cancellations (e.g. confirmation prompts),
+		// which historically exit successfully.
+		if cause := context.Cause(ctx); errors.As(cause, &errCtxSignalTerminated{}) {
+			return cause
+		}
+	}
+	return err
 }
 
 // getExitCode returns the exit-code to use for the given error.
