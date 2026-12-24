@@ -33,7 +33,7 @@ func TestIgnoredSignals(t *testing.T) {
 
 			done := make(chan struct{})
 			go func() {
-				ForwardAllSignals(ctx, apiClient, t.Name(), sigc)
+				forwardAllSignals(ctx, apiClient, t.Name(), sigc)
 				close(done)
 			}()
 
@@ -47,7 +47,7 @@ func TestIgnoredSignals(t *testing.T) {
 			case <-done:
 			}
 
-			// cancel the context so ForwardAllSignals will exit after it has processed the signal we sent.
+			// cancel the context so forwardAllSignals will exit after it has processed the signal we sent.
 			// This is how we know the signal was actually processed and are not introducing a flakey test.
 			cancel()
 			<-done

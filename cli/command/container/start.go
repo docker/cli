@@ -99,7 +99,7 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 		if !c.Container.Config.Tty {
 			sigc := notifyAllSignals()
 			bgCtx := context.WithoutCancel(ctx)
-			go ForwardAllSignals(bgCtx, dockerCli.Client(), c.Container.ID, sigc)
+			go forwardAllSignals(bgCtx, dockerCli.Client(), c.Container.ID, sigc)
 			defer signal.StopCatch(sigc)
 		}
 
