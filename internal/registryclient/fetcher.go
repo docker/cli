@@ -64,6 +64,12 @@ func getManifest(ctx context.Context, repo distribution.Repository, ref referenc
 		return nil, err
 	}
 
+	// The digest takes precedence if the reference has both a tag and a digest;
+	// the tag may have moved since the reference was pinned.
+	if digested, isDigested := ref.(reference.Canonical); isDigested {
+		return manSvc.Get(ctx, digested.Digest())
+	}
+
 	dgst, opts, err := getManifestOptionsFromReference(ref)
 	if err != nil {
 		return nil, fmt.Errorf("image manifest for %q does not exist", ref)
