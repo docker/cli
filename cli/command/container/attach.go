@@ -11,7 +11,6 @@ import (
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 	"github.com/moby/sys/signal"
-	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 )
 
@@ -137,7 +136,9 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 	}
 
 	if c.Config.Tty && dockerCLI.Out().IsTerminal() {
-		resizeTTY(ctx, dockerCLI, containerID)
+		resizeCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		resizeTTYOnAttach(resizeCtx, dockerCLI, containerID)
 	}
 
 	result := handleStream(ctx, streamOptions{
@@ -177,16 +178,20 @@ func getExitStatus(waitRes client.ContainerWaitResult) error {
 	return nil
 }
 
-func resizeTTY(ctx context.Context, dockerCli command.Cli, containerID string) {
-	height, width := dockerCli.Out().GetTtySize()
-	// To handle the case where a user repeatedly attaches/detaches without resizing their
-	// terminal, the only way to get the shell prompt to display for attaches 2+ is to artificially
-	// resize it, then go back to normal. Without this, every attach after the first will
-	// require the user to manually resize or hit enter.
-	resizeTTYTo(ctx, dockerCli.Client(), containerID, height+1, width+1, false)
+func resizeTTYOnAttach(ctx context.Context, dockerCLI command.Cli, containerID string) {
+	resize := containerResizeFunc(dockerCLI.Client(), containerID)
+	getSize := consoleSizeFunc(dockerCLI.Out().GetTtySize)
 
-	// The call to monitorTTYSize below resets the TTY to its actual size.
-	if err := monitorTTYSize(ctx, dockerCli, containerID, false); err != nil {
-		logrus.Debugf("Error monitoring TTY size: %s", err)
-	}
+	// Force a redraw of the shell prompt when reattaching without
+	// changing the terminal size. Otherwise, the user may need to
+	// manually resize the terminal or press enter.
+	//
+	// See https://github.com/moby/moby/issues/8521
+	size := getSize()
+	size.Height++
+	size.Width++
+	_ = resizeTTY(ctx, resize, size)
+
+	// Restore the actual terminal size and monitor subsequent changes.
+	monitorTTYSize(ctx, getSize, resize)
 }
