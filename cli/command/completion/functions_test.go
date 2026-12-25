@@ -197,6 +197,85 @@ func TestCompleteFromList(t *testing.T) {
 	assert.Check(t, is.DeepEqual(values, expected))
 }
 
+func TestFromPrefixedList(t *testing.T) {
+	complete := FromPrefixedList("CAP_",
+		"ALL",
+		"CAP_CHOWN",
+		"CAP_PERFMON",
+		"CAP_SYS_ADMIN",
+		"CAP_AUDIT_READ",
+	)
+
+	tests := []struct {
+		name       string
+		toComplete string
+		args       []string
+		expected   []string
+	}{
+		{
+			name:     "empty",
+			expected: []string{"ALL", "CAP_CHOWN", "CAP_PERFMON", "CAP_SYS_ADMIN", "CAP_AUDIT_READ"},
+		},
+		{
+			name:       "partial prefix",
+			toComplete: "ca",
+			expected:   []string{"CAP_CHOWN", "CAP_PERFMON", "CAP_SYS_ADMIN", "CAP_AUDIT_READ"},
+		},
+		{
+			name:       "prefixed",
+			toComplete: "CAP_PE",
+			expected:   []string{"CAP_PERFMON"},
+		},
+		{
+			name:       "prefixed lowercase",
+			toComplete: "cap_pe",
+			expected:   []string{"CAP_PERFMON"},
+		},
+		{
+			name:       "unprefixed",
+			toComplete: "PE",
+			expected:   []string{"CAP_PERFMON"},
+		},
+		{
+			name:       "unprefixed lowercase",
+			toComplete: "pe",
+			expected:   []string{"CAP_PERFMON"},
+		},
+		{
+			name:       "prefixed and unprefixed matches",
+			toComplete: "a",
+			expected:   []string{"ALL", "CAP_AUDIT_READ"},
+		},
+		{
+			name:       "mixed case",
+			toComplete: "CaP_pE",
+			expected:   []string{"CAP_PERFMON"},
+		},
+		{
+			name:       "option without prefix",
+			toComplete: "all",
+			expected:   []string{"ALL"},
+		},
+		{
+			name:       "no match",
+			toComplete: "unknown",
+		},
+		{
+			name:     "ignore positional arguments",
+			args:     []string{"CAP_PERFMON"},
+			expected: []string{"ALL", "CAP_CHOWN", "CAP_PERFMON", "CAP_SYS_ADMIN", "CAP_AUDIT_READ"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			names, directive := complete(nil, tc.args, tc.toComplete)
+			assert.DeepEqual(t, names, tc.expected)
+			assert.Equal(t, directive, cobra.ShellCompDirectiveNoFileComp)
+		})
+	}
+}
+
 func TestWithPrefix(t *testing.T) {
 	assert.Check(t, is.DeepEqual(WithPrefix("node=", []string{"n1", "n2"}), []string{"node=n1", "node=n2"}))
 	assert.Check(t, is.DeepEqual(WithPrefix("node=", []string{}), []string{}))
