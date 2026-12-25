@@ -520,6 +520,17 @@ $ docker run --read-only --mount type=volume,target=/icanwrite busybox touch /ic
 $ docker run -t -i --mount type=bind,src=/data,dst=/data busybox sh
 ```
 
+For bind mounts, a relative `src` path must start with a dot (`.`), such as
+`./content` or `../content`. The CLI resolves it relative to the current
+directory on the client:
+
+```console
+$ docker run -t -i --mount type=bind,src=./content,dst=/content busybox sh
+```
+
+A relative path without a leading dot, such as `src=content`, isn't resolved,
+and the daemon returns an error because the path isn't absolute.
+
 ### <a name="publish"></a> Publish or expose port (-p, --expose)
 
 ```console
