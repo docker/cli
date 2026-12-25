@@ -452,8 +452,16 @@ func (m *MemSwapBytes) String() string {
 
 // UnmarshalJSON is the customized unmarshaler for MemSwapBytes
 func (m *MemSwapBytes) UnmarshalJSON(s []byte) error {
+	if string(s) == `"-1"` {
+		*m = MemSwapBytes(-1)
+		return nil
+	}
 	b := MemBytes(*m)
-	return b.UnmarshalJSON(s)
+	if err := b.UnmarshalJSON(s); err != nil {
+		return err
+	}
+	*m = MemSwapBytes(b)
+	return nil
 }
 
 // UmaskOpt is a type for umask values in octal format
