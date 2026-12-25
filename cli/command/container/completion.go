@@ -377,7 +377,7 @@ func completeSignals(cmd *cobra.Command, args []string, toComplete string) (name
 	// TODO(thaJeztah): do we want to provide the full list here, or a subset?
 	signalNames := make([]string, 0, len(signal.SignalMap))
 	for k := range signal.SignalMap {
-		signalNames = append(signalNames, k)
+		signalNames = append(signalNames, "SIG"+k)
 	}
-	return completion.FromList(signalNames...)(cmd, args, toComplete)
+	return completion.FromPrefixedList("SIG", signalNames...)(cmd, args, toComplete)
 }
