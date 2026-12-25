@@ -1075,6 +1075,86 @@ func TestLoadMultipleServiceCommands(t *testing.T) {
 	}, config)
 }
 
+func TestLoadMultipleServiceHealthcheckTest(t *testing.T) {
+	tests := []struct {
+		name     string
+		base     map[string]any
+		override map[string]any
+		expected *types.HealthCheckConfig
+	}{
+		{
+			name:     "shell form",
+			base:     map[string]any{"test": "curl -f http://localhost/", "retries": 3},
+			override: map[string]any{"test": "curl -f http://localhost/health"},
+			expected: &types.HealthCheckConfig{
+				Test:    types.HealthCheckTest{"CMD-SHELL", "curl -f http://localhost/health"},
+				Retries: new(uint64(3)),
+			},
+		},
+		{
+			name:     "exec form",
+			base:     map[string]any{"test": []any{"CMD", "check", "--fast"}},
+			override: map[string]any{"test": []any{"CMD", "check"}},
+			expected: &types.HealthCheckConfig{
+				Test: types.HealthCheckTest{"CMD", "check"},
+			},
+		},
+		{
+			name:     "none",
+			base:     map[string]any{"test": []any{"CMD", "check"}},
+			override: map[string]any{"test": []any{"NONE"}},
+			expected: &types.HealthCheckConfig{
+				Test: types.HealthCheckTest{"NONE"},
+			},
+		},
+		{
+			name:     "override without test",
+			base:     map[string]any{"test": []any{"CMD", "check"}, "retries": 3},
+			override: map[string]any{"retries": 5},
+			expected: &types.HealthCheckConfig{
+				Test:    types.HealthCheckTest{"CMD", "check"},
+				Retries: new(uint64(5)),
+			},
+		},
+		{
+			name:     "base without test",
+			base:     map[string]any{"retries": 3},
+			override: map[string]any{"test": []any{"CMD", "check"}},
+			expected: &types.HealthCheckConfig{
+				Test:    types.HealthCheckTest{"CMD", "check"},
+				Retries: new(uint64(3)),
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			configFile := func(filename string, healthcheck map[string]any) types.ConfigFile {
+				return types.ConfigFile{
+					Filename: filename,
+					Config: map[string]any{
+						"version": "3.7",
+						"services": map[string]any{
+							"foo": map[string]any{
+								"image":       "baz",
+								"healthcheck": healthcheck,
+							},
+						},
+					},
+				}
+			}
+			config, err := Load(types.ConfigDetails{
+				ConfigFiles: []types.ConfigFile{
+					configFile("base.yml", tc.base),
+					configFile("override.yml", tc.override),
+				},
+			})
+			assert.NilError(t, err)
+			assert.Equal(t, len(config.Services), 1)
+			assert.DeepEqual(t, tc.expected, config.Services[0].HealthCheck)
+		})
+	}
+}
+
 func TestLoadMultipleServiceVolumes(t *testing.T) {
 	base := map[string]any{
 		"version": "3.7",
