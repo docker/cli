@@ -445,6 +445,13 @@ func convertHealthcheck(healthcheck *composetypes.HealthCheckConfig) (*container
 			Test: []string{"NONE"},
 		}, nil
 	}
+	if len(healthcheck.Test) > 0 {
+		switch healthcheck.Test[0] {
+		case "CMD", "CMD-SHELL", "NONE":
+		default:
+			return nil, fmt.Errorf(`invalid healthcheck.test: must start with "CMD", "CMD-SHELL", or "NONE", but got %q`, healthcheck.Test[0])
+		}
+	}
 	if healthcheck.Timeout != nil {
 		timeout = time.Duration(*healthcheck.Timeout)
 	}

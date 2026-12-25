@@ -151,7 +151,7 @@ func TestConvertHealthcheck(t *testing.T) {
 	startInterval := composetypes.Duration(1 * time.Second)
 
 	source := &composetypes.HealthCheckConfig{
-		Test:          []string{"EXEC", "touch", "/foo"},
+		Test:          []string{"CMD", "touch", "/foo"},
 		Timeout:       &timeout,
 		Interval:      &interval,
 		Retries:       &retries,
@@ -190,6 +190,41 @@ func TestConvertHealthcheckDisableWithTest(t *testing.T) {
 	}
 	_, err := convertHealthcheck(source)
 	assert.Error(t, err, "test and disable can't be set at the same time")
+}
+
+func TestConvertHealthcheckTest(t *testing.T) {
+	tests := []struct {
+		doc         string
+		test        []string
+		expectedErr string
+	}{
+		{doc: "not set"},
+		{doc: "empty", test: []string{}},
+		{doc: "CMD", test: []string{"CMD", "true"}},
+		{doc: "CMD-SHELL", test: []string{"CMD-SHELL", "exit 0"}},
+		{doc: "NONE", test: []string{"NONE"}},
+		{
+			doc:         "missing type",
+			test:        []string{"pg_isready", "-U", "postgres"},
+			expectedErr: `invalid healthcheck.test: must start with "CMD", "CMD-SHELL", or "NONE", but got "pg_isready"`,
+		},
+		{
+			doc:         "lowercase type",
+			test:        []string{"cmd", "true"},
+			expectedErr: `invalid healthcheck.test: must start with "CMD", "CMD-SHELL", or "NONE", but got "cmd"`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.doc, func(t *testing.T) {
+			healthcheck, err := convertHealthcheck(&composetypes.HealthCheckConfig{Test: tc.test})
+			if tc.expectedErr != "" {
+				assert.Error(t, err, tc.expectedErr)
+				return
+			}
+			assert.NilError(t, err)
+			assert.Check(t, is.DeepEqual(tc.test, healthcheck.Test))
+		})
+	}
 }
 
 func TestConvertEndpointSpec(t *testing.T) {
