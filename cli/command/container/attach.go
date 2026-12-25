@@ -97,7 +97,7 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 		if c.Config.Tty && !dockerCLI.In().IsTerminal() {
 			return errors.New("cannot attach stdin to a TTY-enabled container because stdin is not a terminal")
 		}
-		in = dockerCLI.In()
+		in = stdinForAttach(dockerCLI.In())
 	}
 
 	if opts.Proxy && !c.Config.Tty {

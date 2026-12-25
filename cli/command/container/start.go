@@ -114,7 +114,7 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 		var in io.ReadCloser
 
 		if options.Stdin {
-			in = dockerCli.In()
+			in = stdinForAttach(dockerCli.In())
 		}
 
 		resp, err := dockerCli.Client().ContainerAttach(ctx, c.Container.ID, options)
