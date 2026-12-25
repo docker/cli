@@ -69,11 +69,6 @@ func (m *MountOpt) Set(value string) error {
 			mount.Type = mounttypes.Type(strings.ToLower(val))
 		case "source", "src":
 			mount.Source = val
-			if !filepath.IsAbs(val) && strings.HasPrefix(val, ".") {
-				if abs, err := filepath.Abs(val); err == nil {
-					mount.Source = abs
-				}
-			}
 		case "target", "dst", "destination":
 			mount.Target = val
 		case "readonly", "ro":
@@ -138,6 +133,13 @@ func (m *MountOpt) Set(value string) error {
 			ensureTmpfsOptions(&mount).Mode = os.FileMode(ui64)
 		default:
 			return fmt.Errorf("unknown option '%s' in '%s'", key, field)
+		}
+	}
+
+	if mount.Type == mounttypes.TypeBind &&
+		!filepath.IsAbs(mount.Source) && strings.HasPrefix(mount.Source, ".") {
+		if abs, err := filepath.Abs(mount.Source); err == nil {
+			mount.Source = abs
 		}
 	}
 
