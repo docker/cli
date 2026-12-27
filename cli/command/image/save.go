@@ -2,7 +2,6 @@ package image
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 
@@ -11,7 +10,6 @@ import (
 	"github.com/docker/cli/cli/command"
 	"github.com/docker/cli/cli/command/completion"
 	"github.com/moby/moby/client"
-	"github.com/moby/sys/atomicwriter"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/spf13/cobra"
 )
@@ -68,27 +66,7 @@ func runSave(ctx context.Context, dockerCLI command.Cli, opts saveOptions) error
 		options = append(options, client.ImageSaveWithPlatforms(platformList...))
 	}
 
-	var output io.Writer
-	if opts.output == "" {
-		if dockerCLI.Out().IsTerminal() {
-			return errors.New("cowardly refusing to save to a terminal. Use the -o flag or redirect")
-		}
-		output = dockerCLI.Out()
-	} else {
-		writer, err := atomicwriter.New(opts.output, 0o600)
-		if err != nil {
-			return fmt.Errorf("failed to save image: %w", err)
-		}
-		defer writer.Close()
-		output = writer
-	}
-
-	responseBody, err := dockerCLI.Client().ImageSave(ctx, opts.images, options...)
-	if err != nil {
-		return err
-	}
-	defer responseBody.Close()
-
-	_, err = io.Copy(output, responseBody)
-	return err
+	return command.WriteArchive(ctx, dockerCLI.Out(), opts.output, "save image", func() (io.ReadCloser, error) {
+		return dockerCLI.Client().ImageSave(ctx, opts.images, options...)
+	})
 }
