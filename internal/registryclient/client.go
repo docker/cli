@@ -1,8 +1,13 @@
+// FIXME(thaJeztah): remove once we are a module; the go:build directive prevents go from downgrading language version to go1.16:
+//go:build go1.26
+
 package registryclient
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 
@@ -126,22 +131,33 @@ func (c *client) getRepositoryForReference(ctx context.Context, ref reference.Na
 	}
 	httpTransport, err := c.getHTTPTransportForRepoEndpoint(ctx, repoEndpoint)
 	if err != nil {
-		if !strings.Contains(err.Error(), "server gave HTTP response to HTTPS client") {
-			return nil, err
-		}
-		if !repoEndpoint.endpoint.TLSConfig.InsecureSkipVerify {
+		insecure := repoEndpoint.endpoint.TLSConfig.InsecureSkipVerify
+		isHTTP := strings.Contains(err.Error(), "server gave HTTP response to HTTPS client")
+		if isHTTP && !insecure {
 			return nil, httpProtoError{cause: err}
 		}
-		// --insecure was set; fall back to plain HTTP
-		if url := repoEndpoint.endpoint.URL; url != nil && url.Scheme == "https" {
-			url.Scheme = "http"
-			httpTransport, err = c.getHTTPTransportForRepoEndpoint(ctx, repoEndpoint)
-			if err != nil {
-				return nil, err
-			}
+		epURL := repoEndpoint.endpoint.URL
+		// Never fall back to plain HTTP on dial errors for Docker Hub, to avoid
+		// mutating the shared DefaultV2Registry URL and sending credentials in cleartext.
+		if !insecure || epURL == nil || epURL.Scheme != "https" || (!isHTTP && (repoEndpoint.indexInfo.Official || !isDialError(err))) {
+			return nil, err
+		}
+		// --insecure was set; fall back to plain HTTP. Without a port in the
+		// reference, this also switches from port 443 to port 80.
+		epURL.Scheme = "http"
+		var httpErr error
+		httpTransport, httpErr = c.getHTTPTransportForRepoEndpoint(ctx, repoEndpoint)
+		if httpErr != nil {
+			return nil, errors.Join(err, httpErr)
 		}
 	}
 	return distributionclient.NewRepository(repoName, repoEndpoint.BaseURL(), httpTransport)
+}
+
+// isDialError reports whether no connection could be made to the registry.
+func isDialError(err error) bool {
+	opErr, ok := errors.AsType[*net.OpError](err)
+	return ok && opErr.Op == "dial"
 }
 
 func (c *client) getHTTPTransportForRepoEndpoint(ctx context.Context, repoEndpoint repositoryEndpoint) (http.RoundTripper, error) {
