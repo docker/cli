@@ -30,6 +30,7 @@ type fakeClient struct {
 	nodeListFunc      func(options client.NodeListOptions) (client.NodeListResult, error)
 	taskListFunc      func(options client.TaskListOptions) (client.TaskListResult, error)
 	nodeInspectFunc   func(ref string) (client.NodeInspectResult, error)
+	serviceCreateFunc func(options client.ServiceCreateOptions) (client.ServiceCreateResult, error)
 	serviceUpdateFunc func(serviceID string, options client.ServiceUpdateOptions) (client.ServiceUpdateResult, error)
 	serviceRemoveFunc func(serviceID string) (client.ServiceRemoveResult, error)
 	networkRemoveFunc func(networkID string) error
@@ -126,6 +127,14 @@ func (cli *fakeClient) NodeInspect(_ context.Context, ref string, _ client.NodeI
 		return cli.nodeInspectFunc(ref)
 	}
 	return client.NodeInspectResult{}, nil
+}
+
+func (cli *fakeClient) ServiceCreate(_ context.Context, options client.ServiceCreateOptions) (client.ServiceCreateResult, error) {
+	if cli.serviceCreateFunc != nil {
+		return cli.serviceCreateFunc(options)
+	}
+
+	return client.ServiceCreateResult{}, nil
 }
 
 func (cli *fakeClient) ServiceUpdate(_ context.Context, serviceID string, options client.ServiceUpdateOptions) (client.ServiceUpdateResult, error) {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/docker/cli/cli/compose/convert"
 	"github.com/docker/cli/internal/test"
+	"github.com/docker/cli/internal/test/builders"
 	"github.com/moby/moby/api/types/swarm"
 	"github.com/moby/moby/client"
 	"gotest.tools/v3/assert"
@@ -34,6 +35,40 @@ func TestPruneServices(t *testing.T) {
 
 	pruneServices(ctx, dockerCli, namespace, services)
 	assert.Check(t, is.DeepEqual(buildObjectIDs([]string{objectName("foo", "remove")}), apiClient.removedServices))
+}
+
+func TestDeployServicesWarnings(t *testing.T) {
+	warnings := []string{"image warning\nwith details\n", "", "daemon warning"}
+	for _, tc := range []struct {
+		name     string
+		existing []string
+		id       string
+		progress string
+	}{
+		{"create", nil, "web-id", "Creating service demo_web\n"},
+		{"update", []string{"demo_web"}, "ID-demo_web", "Updating service demo_web (id: ID-demo_web)\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dockerCli := test.NewFakeCli(&fakeClient{
+				services: tc.existing,
+				serviceCreateFunc: func(client.ServiceCreateOptions) (client.ServiceCreateResult, error) {
+					return client.ServiceCreateResult{ID: "web-id", Warnings: warnings}, nil
+				},
+				serviceUpdateFunc: func(string, client.ServiceUpdateOptions) (client.ServiceUpdateResult, error) {
+					return client.ServiceUpdateResult{Warnings: warnings}, nil
+				},
+			})
+			services := map[string]swarm.ServiceSpec{
+				"web": builders.Service(builders.ServiceImage("nginx:latest")).Spec,
+			}
+
+			ids, err := deployServices(context.Background(), dockerCli, services, convert.NewNamespace("demo"), false, resolveImageAlways)
+			assert.NilError(t, err)
+			assert.Check(t, is.DeepEqual(ids, []string{tc.id}))
+			assert.Check(t, is.Equal(dockerCli.OutBuffer().String(), tc.progress))
+			assert.Check(t, is.Equal(dockerCli.ErrBuffer().String(), "image warning\nwith details\ndaemon warning\n"))
+		})
+	}
 }
 
 // TestServiceUpdateResolveImageChanged tests that the service's
