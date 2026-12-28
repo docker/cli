@@ -125,17 +125,19 @@ func TestRemoveContinueAfterError(t *testing.T) {
 			removedServices = append(removedServices, serviceID)
 
 			if strings.Contains(serviceID, "foo") {
-				return client.ServiceRemoveResult{}, errors.New("")
+				return client.ServiceRemoveResult{}, errors.New("denied")
 			}
 			return client.ServiceRemoveResult{}, nil
 		},
 	}
-	cmd := newRemoveCommand(test.NewFakeCli(apiClient))
+	fakeCli := test.NewFakeCli(apiClient)
+	cmd := newRemoveCommand(fakeCli)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	cmd.SetArgs([]string{"foo", "bar"})
 
 	assert.Error(t, cmd.Execute(), "failed to remove some resources from stack: foo")
+	assert.Check(t, is.Equal("Failed to remove service ID-foo_service1: denied\n", fakeCli.ErrBuffer().String()))
 	assert.Check(t, is.DeepEqual(allServiceIDs, removedServices))
 	assert.Check(t, is.DeepEqual(allNetworkIDs, apiClient.removedNetworks))
 	assert.Check(t, is.DeepEqual(allSecretIDs, apiClient.removedSecrets))

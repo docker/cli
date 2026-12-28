@@ -109,7 +109,7 @@ func removeServices(ctx context.Context, dockerCLI command.Cli, services []swarm
 		_, _ = fmt.Fprintln(dockerCLI.Out(), "Removing service", service.Spec.Name)
 		if _, err := dockerCLI.Client().ServiceRemove(ctx, service.ID, client.ServiceRemoveOptions{}); err != nil {
 			hasError = true
-			_, _ = fmt.Fprintf(dockerCLI.Err(), "Failed to remove service %s: %s", service.ID, err)
+			_, _ = fmt.Fprintf(dockerCLI.Err(), "Failed to remove service %s: %s\n", service.ID, err)
 		}
 	}
 	return hasError
@@ -121,7 +121,7 @@ func removeNetworks(ctx context.Context, dockerCLI command.Cli, networks []netwo
 		_, _ = fmt.Fprintln(dockerCLI.Out(), "Removing network", nw.Name)
 		if _, err := dockerCLI.Client().NetworkRemove(ctx, nw.ID, client.NetworkRemoveOptions{}); err != nil {
 			hasError = true
-			_, _ = fmt.Fprintf(dockerCLI.Err(), "Failed to remove network %s: %s", nw.ID, err)
+			_, _ = fmt.Fprintf(dockerCLI.Err(), "Failed to remove network %s: %s\n", nw.ID, err)
 		}
 	}
 	return hasError
@@ -133,7 +133,7 @@ func removeSecrets(ctx context.Context, dockerCli command.Cli, secrets []swarm.S
 		_, _ = fmt.Fprintln(dockerCli.Out(), "Removing secret", secret.Spec.Name)
 		if _, err := dockerCli.Client().SecretRemove(ctx, secret.ID, client.SecretRemoveOptions{}); err != nil {
 			hasError = true
-			_, _ = fmt.Fprintf(dockerCli.Err(), "Failed to remove secret %s: %s", secret.ID, err)
+			_, _ = fmt.Fprintf(dockerCli.Err(), "Failed to remove secret %s: %s\n", secret.ID, err)
 		}
 	}
 	return hasError
@@ -145,7 +145,7 @@ func removeConfigs(ctx context.Context, dockerCLI command.Cli, configs []swarm.C
 		_, _ = fmt.Fprintln(dockerCLI.Out(), "Removing config", config.Spec.Name)
 		if _, err := dockerCLI.Client().ConfigRemove(ctx, config.ID, client.ConfigRemoveOptions{}); err != nil {
 			hasError = true
-			_, _ = fmt.Fprintf(dockerCLI.Err(), "Failed to remove config %s: %s", config.ID, err)
+			_, _ = fmt.Fprintf(dockerCLI.Err(), "Failed to remove config %s: %s\n", config.ID, err)
 		}
 	}
 	return hasError
