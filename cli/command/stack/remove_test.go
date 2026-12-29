@@ -102,33 +102,22 @@ func TestRemoveStackSkipEmpty(t *testing.T) {
 }
 
 func TestRemoveContinueAfterError(t *testing.T) {
-	allServices := []string{objectName("foo", "service1"), objectName("bar", "service1")}
-	allServiceIDs := buildObjectIDs(allServices)
-
-	allNetworks := []string{objectName("foo", "network1"), objectName("bar", "network1")}
-	allNetworkIDs := buildObjectIDs(allNetworks)
-
-	allSecrets := []string{objectName("foo", "secret1"), objectName("bar", "secret1")}
-	allSecretIDs := buildObjectIDs(allSecrets)
-
-	allConfigs := []string{objectName("foo", "config1"), objectName("bar", "config1")}
-	allConfigIDs := buildObjectIDs(allConfigs)
-
-	var removedServices []string
-	apiClient := &fakeClient{
-		services: allServices,
-		networks: allNetworks,
-		secrets:  allSecrets,
-		configs:  allConfigs,
-
-		serviceRemoveFunc: func(serviceID string) (client.ServiceRemoveResult, error) {
-			removedServices = append(removedServices, serviceID)
-
-			if strings.Contains(serviceID, "foo") {
-				return client.ServiceRemoveResult{}, errors.New("denied")
-			}
-			return client.ServiceRemoveResult{}, nil
-		},
+	apiClient := fakeClientForRemoveStackTest()
+	serviceErr := errors.New("denied")
+	networkErr := errors.New("in use")
+	apiClient.serviceRemoveFunc = func(id string) (client.ServiceRemoveResult, error) {
+		apiClient.removedServices = append(apiClient.removedServices, id)
+		if strings.HasPrefix(id, "ID-foo_") {
+			return client.ServiceRemoveResult{}, serviceErr
+		}
+		return client.ServiceRemoveResult{}, nil
+	}
+	apiClient.networkRemoveFunc = func(id string) error {
+		apiClient.removedNetworks = append(apiClient.removedNetworks, id)
+		if id == "ID-foo_network1" {
+			return networkErr
+		}
+		return nil
 	}
 	fakeCli := test.NewFakeCli(apiClient)
 	cmd := newRemoveCommand(fakeCli)
@@ -136,10 +125,17 @@ func TestRemoveContinueAfterError(t *testing.T) {
 	cmd.SetErr(io.Discard)
 	cmd.SetArgs([]string{"foo", "bar"})
 
-	assert.Error(t, cmd.Execute(), "failed to remove some resources from stack: foo")
-	assert.Check(t, is.Equal("Failed to remove service ID-foo_service1: denied\n", fakeCli.ErrBuffer().String()))
-	assert.Check(t, is.DeepEqual(allServiceIDs, removedServices))
-	assert.Check(t, is.DeepEqual(allNetworkIDs, apiClient.removedNetworks))
-	assert.Check(t, is.DeepEqual(allSecretIDs, apiClient.removedSecrets))
-	assert.Check(t, is.DeepEqual(allConfigIDs, apiClient.removedConfigs))
+	err := cmd.Execute()
+	assert.ErrorIs(t, err, serviceErr)
+	assert.ErrorIs(t, err, networkErr)
+	assert.Error(t, err, "failed to remove some resources from stack: foo")
+	assert.Check(t, is.Equal(fakeCli.ErrBuffer().String(), strings.Join([]string{
+		"failed to remove service ID-foo_service1: denied",
+		"failed to remove service ID-foo_service2: denied",
+		"failed to remove network ID-foo_network1: in use\n",
+	}, "\n")))
+	assert.Check(t, is.DeepEqual(buildObjectIDs(apiClient.services), apiClient.removedServices))
+	assert.Check(t, is.DeepEqual(buildObjectIDs(apiClient.networks), apiClient.removedNetworks))
+	assert.Check(t, is.DeepEqual(buildObjectIDs(apiClient.secrets), apiClient.removedSecrets))
+	assert.Check(t, is.DeepEqual(buildObjectIDs(apiClient.configs), apiClient.removedConfigs))
 }

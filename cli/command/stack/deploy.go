@@ -124,5 +124,7 @@ func pruneServices(ctx context.Context, dockerCLI command.Cli, namespace convert
 			toRemove = append(toRemove, service)
 		}
 	}
-	removeServices(ctx, dockerCLI, toRemove)
+	if err := removeServices(ctx, dockerCLI, toRemove); err != nil {
+		_, _ = fmt.Fprintln(dockerCLI.Err(), err)
+	}
 }
