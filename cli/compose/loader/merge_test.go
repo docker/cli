@@ -835,6 +835,74 @@ func TestLoadMultipleServiceNetworks(t *testing.T) {
 	}
 }
 
+func TestLoadMultipleServiceNetworksDriverOpts(t *testing.T) {
+	configDetails := types.ConfigDetails{
+		ConfigFiles: []types.ConfigFile{
+			{
+				Filename: "base.yml",
+				Config: map[string]any{
+					"version": "3.13",
+					"services": map[string]any{
+						"foo": map[string]any{
+							"networks": map[string]any{
+								"net1": map[string]any{
+									"driver_opts": map[string]any{
+										"base-key":   "base-val",
+										"shared-key": "from-base",
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			{
+				Filename: "override.yml",
+				Config: map[string]any{
+					"version": "3.13",
+					"services": map[string]any{
+						"foo": map[string]any{
+							"networks": map[string]any{
+								"net1": map[string]any{
+									"driver_opts": map[string]any{
+										"override-key": "override-val",
+										"shared-key":   "from-override",
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+	config, err := Load(configDetails)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, &types.Config{
+		Filename: "base.yml",
+		Version:  "3.13",
+		Services: []types.ServiceConfig{
+			{
+				Name: "foo",
+				Networks: map[string]*types.ServiceNetworkConfig{
+					"net1": {
+						DriverOpts: map[string]string{
+							"base-key":     "base-val",
+							"override-key": "override-val",
+							"shared-key":   "from-override",
+						},
+					},
+				},
+				Environment: types.MappingWithEquals{},
+			},
+		},
+		Networks: map[string]types.NetworkConfig{},
+		Volumes:  map[string]types.VolumeConfig{},
+		Secrets:  map[string]types.SecretConfig{},
+		Configs:  map[string]types.ConfigObjConfig{},
+	}, config)
+}
+
 func TestLoadMultipleConfigs(t *testing.T) {
 	base := map[string]any{
 		"version": "3.4",

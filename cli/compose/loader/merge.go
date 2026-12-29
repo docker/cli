@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 
@@ -278,6 +279,14 @@ func mergeServiceNetworkConfig(dst, src reflect.Value) error {
 		}
 		if ipv6 := src.Elem().FieldByName("Ipv6Address").Interface().(string); ipv6 != "" {
 			dst.Elem().FieldByName("Ipv6Address").SetString(ipv6)
+		}
+		if srcOpts := src.Elem().FieldByName("DriverOpts").Interface().(map[string]string); len(srcOpts) > 0 {
+			dstOpts := dst.Elem().FieldByName("DriverOpts").Interface().(map[string]string)
+			if dstOpts == nil {
+				dstOpts = make(map[string]string, len(srcOpts))
+			}
+			maps.Copy(dstOpts, srcOpts)
+			dst.Elem().FieldByName("DriverOpts").Set(reflect.ValueOf(dstOpts))
 		}
 	}
 	return nil
