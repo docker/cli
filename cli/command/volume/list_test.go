@@ -3,6 +3,7 @@ package volume
 import (
 	"errors"
 	"io"
+	"slices"
 	"testing"
 
 	"github.com/docker/cli/cli/config/configfile"
@@ -233,4 +234,50 @@ func TestClusterVolumeList(t *testing.T) {
 	assert.Check(t, cmd.Flags().Set("cluster", "true"))
 	assert.NilError(t, cmd.Execute())
 	golden.Assert(t, cli.OutBuffer().String(), "volume-cluster-volume-list.golden")
+}
+
+func TestClusterVolumeListWithFormat(t *testing.T) {
+	items := []volume.Volume{
+		{
+			Name:   "volume1",
+			Scope:  "global",
+			Driver: "driver1",
+			ClusterVolume: &volume.ClusterVolume{
+				Spec: volume.ClusterVolumeSpec{
+					Group: "group1",
+				},
+			},
+		},
+		builders.Volume(builders.VolumeName("volume-local-1")),
+	}
+
+	testCases := []struct {
+		name   string
+		format string
+	}{
+		{
+			name:   "template",
+			format: "{{ .Name }} {{ .Group }}",
+		},
+		{
+			name:   "json",
+			format: "json",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cli := test.NewFakeCli(&fakeClient{
+				volumeListFunc: func(client.VolumeListOptions) (client.VolumeListResult, error) {
+					return client.VolumeListResult{Items: slices.Clone(items)}, nil
+				},
+			})
+			cmd := newListCommand(cli)
+			cmd.SetArgs([]string{})
+			assert.Check(t, cmd.Flags().Set("cluster", "true"))
+			assert.Check(t, cmd.Flags().Set("format", tc.format))
+			assert.NilError(t, cmd.Execute())
+			golden.Assert(t, cli.OutBuffer().String(), "volume-cluster-volume-list-"+tc.name+".golden")
+		})
+	}
 }

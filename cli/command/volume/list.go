@@ -62,29 +62,23 @@ func runList(ctx context.Context, dockerCLI command.Cli, options listOptions) er
 		return err
 	}
 
-	format := options.format
-	if len(format) == 0 && !options.cluster {
-		if len(dockerCLI.ConfigFile().VolumesFormat) > 0 && !options.quiet {
-			format = dockerCLI.ConfigFile().VolumesFormat
-		} else {
-			format = formatter.TableFormatKey
-		}
-	} else if options.cluster {
-		// TODO(dperny): write server-side filter for cluster volumes. For this
-		// proof of concept, we'll just filter out non-cluster volumes here
+	if options.cluster {
+		// TODO(dperny): write server-side filter for cluster volumes.
+		res.Items = slices.DeleteFunc(res.Items, func(vol volume.Volume) bool {
+			return vol.ClusterVolume == nil
+		})
+	}
 
-		// trick for filtering in place
-		n := 0
-		for _, vol := range res.Items {
-			if vol.ClusterVolume != nil {
-				res.Items[n] = vol
-				n++
-			}
-		}
-		res.Items = res.Items[:n]
-		if !options.quiet {
+	format := options.format
+	if format == "" {
+		switch {
+		case options.quiet:
+			format = formatter.TableFormatKey
+		case options.cluster:
 			format = clusterTableFormat
-		} else {
+		case dockerCLI.ConfigFile().VolumesFormat != "":
+			format = dockerCLI.ConfigFile().VolumesFormat
+		default:
 			format = formatter.TableFormatKey
 		}
 	}
