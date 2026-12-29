@@ -67,6 +67,7 @@ type ConfigFile struct {
 	TasksFormat          string                       `json:"tasksFormat,omitempty"`
 	SecretFormat         string                       `json:"secretFormat,omitempty"`
 	ConfigFormat         string                       `json:"configFormat,omitempty"`
+	ContextsFormat       string                       `json:"contextsFormat,omitempty"`
 	NodesFormat          string                       `json:"nodesFormat,omitempty"`
 	PruneFilters         []string                     `json:"pruneFilters,omitempty"`
 	Proxies              map[string]ProxyConfig       `json:"proxies,omitempty"`

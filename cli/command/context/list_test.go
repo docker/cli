@@ -1,6 +1,7 @@
 package context
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/docker/cli/cli/command"
@@ -35,6 +36,40 @@ func TestList(t *testing.T) {
 	cli.OutBuffer().Reset()
 	assert.NilError(t, runList(cli, &listOptions{}))
 	golden.Assert(t, cli.OutBuffer().String(), "list.golden")
+}
+
+func TestListConfiguredFormat(t *testing.T) {
+	cli := makeFakeCli(t)
+	createTestContexts(t, cli, "staging")
+	err := cli.ConfigFile().LoadFromReader(strings.NewReader(`{"contextsFormat":"context={{.Name}}"}`))
+	assert.NilError(t, err)
+
+	for _, tc := range []struct {
+		name string
+		opts listOptions
+		want string
+	}{
+		{
+			name: "configured default",
+			want: "context=default\ncontext=staging\n",
+		},
+		{
+			name: "explicit format overrides config",
+			opts: listOptions{format: "cli={{.Name}}"},
+			want: "cli=default\ncli=staging\n",
+		},
+		{
+			name: "quiet only prints names",
+			opts: listOptions{quiet: true},
+			want: "default\nstaging\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cli.OutBuffer().Reset()
+			assert.NilError(t, runList(cli, &tc.opts))
+			assert.Equal(t, cli.OutBuffer().String(), tc.want)
+		})
+	}
 }
 
 func TestListJSON(t *testing.T) {
