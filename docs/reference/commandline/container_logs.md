@@ -16,6 +16,7 @@ Fetch the logs of a container
 | [`--since`](#since)                                | `string` |         | Show logs since timestamp (e.g. `2013-01-02T13:23:37Z`) or relative (e.g. `42m` for 42 minutes)    |
 | [`-n`](#tail), [`--tail`](#tail)                   | `string` | `all`   | Number of lines to show from the end of the logs                                                   |
 | [`-t`](#timestamps), [`--timestamps`](#timestamps) | `bool`   |         | Show timestamps                                                                                    |
+| [`--timezone`](#timezone)                          | `string` |         | Show timestamps in the specified time zone (e.g. Asia/Taipei or Local)                             |
 | [`--until`](#until)                                | `string` |         | Show logs before a timestamp (e.g. `2013-01-02T13:23:37Z`) or relative (e.g. `42m` for 42 minutes) |
 
 
@@ -47,6 +48,25 @@ The `docker logs --timestamps` command will add an [RFC3339Nano timestamp](https
 , for example `2014-09-16T06:17:46.000000000Z`, to each
 log entry. To ensure that the timestamps are aligned the
 nano-second part of the timestamp will be padded with zero when necessary.
+
+### <a name="timezone"></a> Display timestamps in a specific time zone (--timezone)
+
+Use `--timezone` to show timestamps in an IANA time zone available on the
+client, such as `Asia/Taipei` or `America/New_York`. Use `Local` for the
+client's local time zone. This option implies `--timestamps`.
+
+```console
+$ docker logs --timezone Asia/Taipei my-app
+2026-01-02T01:30:00.000000000+08:00 Ready
+```
+
+The client converts the timestamp of each log entry using the offset in effect
+at that instant. The option leaves the message, stored logs, and interpretation
+of `--since` and `--until` unchanged.
+
+For containers with a TTY, the stream has no record boundaries. The client
+converts only timestamps at the start of a line so that timestamps in the
+application's own output are preserved.
 
 ### <a name="details"></a> Retrieve logs with additional attributes (--details)
 

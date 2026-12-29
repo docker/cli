@@ -27,6 +27,11 @@ The `docker container logs --details` command will add on extra attributes, such
 environment variables and labels, provided to `--log-opt` when creating the
 container.
 
+The `--timezone` option shows timestamps in the specified time zone and implies
+`--timestamps`. Specify an IANA time zone available on the client, such as
+`Asia/Taipei`, or `Local` for the client's local time zone. This setting affects
+only displayed timestamps and leaves `--since` and `--until` unchanged.
+
 In order to retrieve logs before a specific point in time, run:
 
 ```console
