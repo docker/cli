@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 
@@ -239,17 +240,22 @@ func sliceToMap(tomap tomapFn, v reflect.Value) (map[any]any, error) {
 }
 
 func mergeLoggingConfig(dst, src reflect.Value) error {
-	dstDriver := dst.Elem().FieldByName("Driver").String()
-	srcDriver := src.Elem().FieldByName("Driver").String()
+	dstCfg := dst.Interface().(*types.LoggingConfig)
+	srcCfg := src.Interface().(*types.LoggingConfig)
 
 	// Same driver, merging options
-	if dstDriver == srcDriver || dstDriver == "" || srcDriver == "" {
-		if dstDriver == "" {
-			dst.Elem().FieldByName("Driver").SetString(srcDriver)
+	if dstCfg.Driver == srcCfg.Driver || dstCfg.Driver == "" || srcCfg.Driver == "" {
+		if dstCfg.Driver == "" {
+			dstCfg.Driver = srcCfg.Driver
 		}
-		dstOptions := dst.Elem().FieldByName("Options").Interface().(map[string]string)
-		srcOptions := src.Elem().FieldByName("Options").Interface().(map[string]string)
-		return mergo.Merge(&dstOptions, srcOptions, mergo.WithOverride)
+		if srcCfg.Options != nil {
+			if dstCfg.Options == nil {
+				dstCfg.Options = maps.Clone(srcCfg.Options)
+			} else {
+				maps.Copy(dstCfg.Options, srcCfg.Options)
+			}
+		}
+		return nil
 	}
 	// Different driver, override with src
 	dst.Set(src)

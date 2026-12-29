@@ -182,6 +182,69 @@ func TestLoadLogging(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "no_base_options",
+			loggingBase: map[string]any{
+				"logging": map[string]any{
+					"driver": "json-file",
+				},
+			},
+			loggingOverride: map[string]any{
+				"logging": map[string]any{
+					"options": map[string]any{
+						"max-size": "10m",
+					},
+				},
+			},
+			expected: &types.LoggingConfig{
+				Driver: "json-file",
+				Options: map[string]string{
+					"max-size": "10m",
+				},
+			},
+		},
+		{
+			name: "same_driver_no_base_options",
+			loggingBase: map[string]any{
+				"logging": map[string]any{
+					"driver": "json-file",
+				},
+			},
+			loggingOverride: map[string]any{
+				"logging": map[string]any{
+					"driver": "json-file",
+					"options": map[string]any{
+						"max-size": "10m",
+					},
+				},
+			},
+			expected: &types.LoggingConfig{
+				Driver: "json-file",
+				Options: map[string]string{
+					"max-size": "10m",
+				},
+			},
+		},
+		{
+			name: "empty_base_logging",
+			loggingBase: map[string]any{
+				"logging": map[string]any{},
+			},
+			loggingOverride: map[string]any{
+				"logging": map[string]any{
+					"driver": "json-file",
+					"options": map[string]any{
+						"max-size": "10m",
+					},
+				},
+			},
+			expected: &types.LoggingConfig{
+				Driver: "json-file",
+				Options: map[string]string{
+					"max-size": "10m",
+				},
+			},
+		},
 	}
 
 	for _, tc := range loggingCases {
