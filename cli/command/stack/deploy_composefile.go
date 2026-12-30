@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/containerd/errdefs"
 	"github.com/docker/cli/cli/command"
@@ -221,6 +222,7 @@ func deployServices(ctx context.Context, dockerCLI command.Cli, services map[str
 			name        = namespace.Scope(internalName)
 			image       = serviceSpec.TaskTemplate.ContainerSpec.Image
 			encodedAuth string
+			warnings    []string
 		)
 
 		if sendAuth {
@@ -275,10 +277,7 @@ func deployServices(ctx context.Context, dockerCLI command.Cli, services map[str
 				return nil, fmt.Errorf("failed to update service %s: %w", name, err)
 			}
 
-			for _, warning := range response.Warnings {
-				_, _ = fmt.Fprintln(dockerCLI.Err(), warning)
-			}
-
+			warnings = response.Warnings
 			serviceIDs = append(serviceIDs, svc.ID)
 		} else {
 			_, _ = fmt.Fprintln(out, "Creating service", name)
@@ -295,7 +294,15 @@ func deployServices(ctx context.Context, dockerCLI command.Cli, services map[str
 				return nil, fmt.Errorf("failed to create service %s: %w", name, err)
 			}
 
+			warnings = response.Warnings
 			serviceIDs = append(serviceIDs, response.ID)
+		}
+
+		for _, warning := range warnings {
+			// The image resolution warning already ends with a newline.
+			if message := strings.TrimSuffix(warning, "\n"); message != "" {
+				_, _ = fmt.Fprintln(dockerCLI.Err(), message)
+			}
 		}
 	}
 
