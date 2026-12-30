@@ -15,11 +15,27 @@ import (
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/api/types/swarm"
 	"github.com/moby/moby/client"
+	"github.com/moby/moby/client/pkg/versions"
 )
 
 func deployCompose(ctx context.Context, dockerCli command.Cli, opts *deployOptions, config *composetypes.Config) error {
 	if err := checkDaemonIsSwarmManager(ctx, dockerCli); err != nil {
 		return err
+	}
+
+	// The Info call above negotiates the API version. Reject an unsupported
+	// hardening request before pruning or creating any stack resources.
+	const noNewPrivilegesAPIVersion = "1.44"
+	if apiVersion := dockerCli.Client().ClientVersion(); versions.LessThan(apiVersion, noNewPrivilegesAPIVersion) {
+		for _, svc := range config.Services {
+			noNewPrivileges, _, err := convert.ParseSecurityOpts(svc.SecurityOpt)
+			if err != nil {
+				return fmt.Errorf("service %s: %w", svc.Name, err)
+			}
+			if noNewPrivileges {
+				return fmt.Errorf("service %s: no-new-privileges requires API %s or later (negotiated API %s)", svc.Name, noNewPrivilegesAPIVersion, apiVersion)
+			}
+		}
 	}
 
 	namespace := convert.NewNamespace(opts.namespace)

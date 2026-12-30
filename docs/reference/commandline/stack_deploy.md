@@ -37,6 +37,12 @@ Create and update a stack from a `compose` file on the swarm.
 
 The `deploy` command supports Compose file version `3.0` and above.
 
+With Docker Engine 25.0 or later (API 1.44 or later), you can set
+`security_opt: [no-new-privileges=true]` on a service to prevent its container
+processes from gaining additional privileges. If the negotiated API version is
+older than 1.44, the deployment fails before changing any stack resources when
+the option is enabled. Other `security_opt` options are ignored with a warning.
+
 ```console
 $ docker stack deploy --compose-file docker-compose.yml vossibility
 
