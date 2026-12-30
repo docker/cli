@@ -3,14 +3,19 @@ package volume
 import (
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
-	"github.com/docker/cli/cli/config/configfile"
+	"github.com/docker/cli/cli/command"
+	"github.com/docker/cli/cli/config"
+	"github.com/docker/cli/cli/flags"
 	"github.com/docker/cli/internal/test"
 	"github.com/docker/cli/internal/test/builders"
 	"github.com/moby/moby/api/types/volume"
 	"github.com/moby/moby/client"
+	"github.com/spf13/pflag"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/golden"
 )
@@ -82,9 +87,21 @@ func TestVolumeListWithConfigFormat(t *testing.T) {
 			}, nil
 		},
 	})
-	cli.SetConfigFile(&configfile.ConfigFile{
-		VolumesFormat: "{{ .Name }} {{ .Driver }} {{ .Labels }}",
-	})
+	dir := t.TempDir()
+	const data = `{"volumesFormat":"{{ .Name }} {{ .Driver }} {{ .Labels }}"}`
+	assert.NilError(t, os.WriteFile(filepath.Join(dir, "config.json"), []byte(data), 0o600))
+
+	originalDir := config.Dir()
+	t.Cleanup(func() { config.SetDir(originalDir) })
+	opts := flags.NewClientOptions()
+	fs := pflag.NewFlagSet("docker", pflag.ContinueOnError)
+	opts.InstallFlags(fs)
+	assert.NilError(t, fs.Parse([]string{"--config", dir}))
+	dockerCLI, err := command.NewDockerCli()
+	assert.NilError(t, err)
+	assert.NilError(t, dockerCLI.Initialize(opts))
+	cli.SetConfigFile(dockerCLI.ConfigFile())
+
 	cmd := newListCommand(cli)
 	assert.NilError(t, cmd.Execute())
 	golden.Assert(t, cli.OutBuffer().String(), "volume-list-with-config-format.golden")
