@@ -1,7 +1,12 @@
+// FIXME(thaJeztah): remove once we are a module; the go:build directive prevents go from downgrading language version to go1.16:
+//go:build go1.26
+
 package service
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/docker/cli/cli/command/service/internal/genericresource"
@@ -67,11 +72,24 @@ func buildGenericResourceMap(genericRes []swarm.GenericResource) (map[string]swa
 	return m, nil
 }
 
-func buildGenericResourceList(genericRes map[string]swarm.GenericResource) []swarm.GenericResource {
+// buildGenericResourceList converts genericRes to a list. Resources that are
+// in current keep their position, and other resources are appended, sorted by
+// kind. Preserve the order to prevent unneeded updates to service-tasks.
+func buildGenericResourceList(current []swarm.GenericResource, genericRes map[string]swarm.GenericResource) []swarm.GenericResource {
 	l := make([]swarm.GenericResource, 0, len(genericRes))
 
-	for _, res := range genericRes {
-		l = append(l, res)
+	seen := make(map[string]struct{}, len(current))
+	for _, c := range current {
+		kind := c.DiscreteResourceSpec.Kind
+		seen[kind] = struct{}{}
+		if res, ok := genericRes[kind]; ok {
+			l = append(l, res)
+		}
+	}
+	for _, kind := range slices.Sorted(maps.Keys(genericRes)) {
+		if _, ok := seen[kind]; !ok {
+			l = append(l, genericRes[kind])
+		}
 	}
 
 	return l

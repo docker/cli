@@ -44,7 +44,9 @@ func ParseSecrets(ctx context.Context, apiClient client.SecretAPIClient, request
 	}
 
 	addedSecrets := make([]*swarm.SecretReference, 0, len(secretRefs))
-	for _, ref := range secretRefs {
+	for _, secret := range requestedSecrets {
+		// use the order in which secrets were requested, not the (random) order of the map.
+		ref := secretRefs[secret.File.Name]
 		id, ok := foundSecrets[ref.SecretName]
 		if !ok {
 			return nil, fmt.Errorf("secret not found: %s", ref.SecretName)
@@ -123,7 +125,13 @@ func ParseConfigs(ctx context.Context, apiClient client.ConfigAPIClient, request
 	}
 
 	addedConfigs := make([]*swarm.ConfigReference, 0, len(configRefs))
-	for _, ref := range configRefs {
+	for _, config := range requestedConfigs {
+		if config.Runtime != nil {
+			// handled separately below
+			continue
+		}
+		// use the order in which configs were requested, not the (random) order of the map.
+		ref := configRefs[config.File.Name]
 		id, ok := foundConfigs[ref.ConfigName]
 		if !ok {
 			return nil, fmt.Errorf("config not found: %s", ref.ConfigName)

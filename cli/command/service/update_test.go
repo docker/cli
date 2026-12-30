@@ -140,10 +140,28 @@ func TestUpdateEnvironment(t *testing.T) {
 
 	updateEnvironment(flags, &envs)
 	assert.Assert(t, is.Len(envs, 2))
-	// Order has been removed in updateEnvironment (map)
-	slices.Sort(envs)
-	assert.Check(t, is.Equal("toadd=newenv", envs[0]))
-	assert.Check(t, is.Equal("tokeep=value", envs[1]))
+	assert.Check(t, is.Equal("tokeep=value", envs[0]))
+	assert.Check(t, is.Equal("toadd=newenv", envs[1]))
+}
+
+func TestUpdateEnvironmentPreservesOrder(t *testing.T) {
+	flags := newUpdateCommand(nil).Flags()
+	assert.NilError(t, flags.Set("env-add", "NEW_Z=1"))
+	assert.NilError(t, flags.Set("env-add", "C=updated"))
+	assert.NilError(t, flags.Set("env-add", "NEW_A=1"))
+	assert.NilError(t, flags.Set("env-add", "E=5"))
+	assert.NilError(t, flags.Set("env-rm", "B"))
+
+	envs := []string{"E=5", "D=4", "C=3", "B=2", "A=1", "NO_VALUE"}
+	expected := []string{"E=5", "D=4", "C=updated", "A=1", "NO_VALUE", "NEW_Z=1", "NEW_A=1"}
+
+	updateEnvironment(flags, &envs)
+	assert.DeepEqual(t, envs, expected)
+
+	// Repeating the same update must not change the service's spec, as that
+	// would cause its tasks to be replaced.
+	updateEnvironment(flags, &envs)
+	assert.DeepEqual(t, envs, expected)
 }
 
 func TestUpdateEnvironmentWithDuplicateValues(t *testing.T) {
@@ -591,6 +609,56 @@ func TestUpdateSecretUpdateInPlace(t *testing.T) {
 	assert.Check(t, is.Equal("foo2", updatedSecrets[0].File.Name))
 }
 
+func TestUpdateSecretsPreservesOrder(t *testing.T) {
+	flags := newUpdateCommand(nil).Flags()
+	expected := []string{"e", "d", "c", "b", "a"}
+	items := make([]swarm.Secret, 0, len(expected))
+	for _, name := range expected {
+		items = append(items, swarm.Secret{
+			ID:   "id-" + name,
+			Spec: swarm.SecretSpec{Annotations: swarm.Annotations{Name: name}},
+		})
+		assert.NilError(t, flags.Set("secret-add", name))
+	}
+	apiClient := secretAPIClientMock{listResult: client.SecretListResult{Items: items}}
+
+	updatedSecrets, err := getUpdatedSecrets(t.Context(), apiClient, flags, nil)
+	assert.NilError(t, err)
+
+	actual := make([]string, 0, len(updatedSecrets))
+	for _, s := range updatedSecrets {
+		assert.Check(t, is.Equal(s.SecretID, "id-"+s.SecretName))
+		actual = append(actual, s.SecretName)
+	}
+	assert.DeepEqual(t, actual, expected)
+}
+
+func TestUpdateConfigsPreservesOrder(t *testing.T) {
+	flags := newUpdateCommand(nil).Flags()
+	expected := []string{"e", "d", "c", "b", "a"}
+	items := make([]swarm.Config, 0, len(expected))
+	for _, name := range expected {
+		items = append(items, swarm.Config{
+			ID:   "id-" + name,
+			Spec: swarm.ConfigSpec{Annotations: swarm.Annotations{Name: name}},
+		})
+		assert.NilError(t, flags.Set("config-add", name))
+	}
+	var apiClient fakeConfigAPIClientList = func(context.Context, client.ConfigListOptions) (client.ConfigListResult, error) {
+		return client.ConfigListResult{Items: items}, nil
+	}
+
+	updatedConfigs, err := getUpdatedConfigs(t.Context(), apiClient, flags, &swarm.ContainerSpec{})
+	assert.NilError(t, err)
+
+	actual := make([]string, 0, len(updatedConfigs))
+	for _, c := range updatedConfigs {
+		assert.Check(t, is.Equal(c.ConfigID, "id-"+c.ConfigName))
+		actual = append(actual, c.ConfigName)
+	}
+	assert.DeepEqual(t, actual, expected)
+}
+
 func TestUpdateReadOnly(t *testing.T) {
 	spec := &swarm.ServiceSpec{
 		TaskTemplate: swarm.TaskSpec{
@@ -869,6 +937,31 @@ func TestRemoveGenericResources(t *testing.T) {
 	flags.Set(flagGenericResourcesRemove, "foo")
 	assert.Check(t, removeGenericResources(flags, task))
 	assert.Check(t, is.Len(task.Resources.Reservations.GenericResources, 1))
+}
+
+func TestUpdateGenericResourcesPreservesOrder(t *testing.T) {
+	newTask := func(resources ...string) *swarm.TaskSpec {
+		task := &swarm.TaskSpec{Resources: &swarm.ResourceRequirements{Reservations: &swarm.Resources{}}}
+		for _, kind := range resources {
+			task.Resources.Reservations.GenericResources = append(task.Resources.Reservations.GenericResources, swarm.GenericResource{
+				DiscreteResourceSpec: &swarm.DiscreteGenericResource{Kind: kind, Value: 1},
+			})
+		}
+		return task
+	}
+
+	task := newTask("e", "d", "c", "b", "a")
+	flags := newUpdateCommand(nil).Flags()
+	assert.NilError(t, flags.Set(flagGenericResourcesAdd, "g=1"))
+	assert.NilError(t, flags.Set(flagGenericResourcesAdd, "d=1"))
+	assert.NilError(t, flags.Set(flagGenericResourcesAdd, "f=1"))
+	assert.NilError(t, addGenericResources(flags, task))
+	assert.DeepEqual(t, task, newTask("e", "d", "c", "b", "a", "f", "g"))
+
+	flags = newUpdateCommand(nil).Flags()
+	assert.NilError(t, flags.Set(flagGenericResourcesRemove, "c"))
+	assert.NilError(t, removeGenericResources(flags, task))
+	assert.DeepEqual(t, task, newTask("e", "d", "b", "a", "f", "g"))
 }
 
 func TestUpdateNetworks(t *testing.T) {

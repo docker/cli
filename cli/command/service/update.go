@@ -577,7 +577,8 @@ func addGenericResources(flags *pflag.FlagSet, spec *swarm.TaskSpec) error {
 		return err
 	}
 
-	m, err := buildGenericResourceMap(spec.Resources.Reservations.GenericResources)
+	current := spec.Resources.Reservations.GenericResources
+	m, err := buildGenericResourceMap(current)
 	if err != nil {
 		return err
 	}
@@ -586,7 +587,7 @@ func addGenericResources(flags *pflag.FlagSet, spec *swarm.TaskSpec) error {
 		m[toAddRes.DiscreteResourceSpec.Kind] = toAddRes
 	}
 
-	spec.Resources.Reservations.GenericResources = buildGenericResourceList(m)
+	spec.Resources.Reservations.GenericResources = buildGenericResourceList(current, m)
 
 	return nil
 }
@@ -607,7 +608,8 @@ func removeGenericResources(flags *pflag.FlagSet, spec *swarm.TaskSpec) error {
 
 	values := flags.Lookup(flagGenericResourcesRemove).Value.(*opts.ListOpts).GetSlice()
 
-	m, err := buildGenericResourceMap(spec.Resources.Reservations.GenericResources)
+	current := spec.Resources.Reservations.GenericResources
+	m, err := buildGenericResourceMap(current)
 	if err != nil {
 		return err
 	}
@@ -620,7 +622,7 @@ func removeGenericResources(flags *pflag.FlagSet, spec *swarm.TaskSpec) error {
 		delete(m, toRemoveRes)
 	}
 
-	spec.Resources.Reservations.GenericResources = buildGenericResourceList(m)
+	spec.Resources.Reservations.GenericResources = buildGenericResourceList(current, m)
 	return nil
 }
 
@@ -750,20 +752,22 @@ func updateEnvironment(flags *pflag.FlagSet, field *[]string) {
 	*field = removeItems(*field, toRemove, envKey)
 
 	if flags.Changed(flagEnvAdd) {
-		envSet := map[string]string{}
-		for _, v := range *field {
-			envSet[envKey(v)] = v
-		}
+		values := flags.Lookup(flagEnvAdd).Value.(*opts.ListOpts).GetSlice()
 
-		value := flags.Lookup(flagEnvAdd).Value.(*opts.ListOpts)
-		for _, v := range value.GetSlice() {
-			envSet[envKey(v)] = v
+		// Update existing variables in place, and append new ones. Preserve
+		// the order to prevent unneeded updates to service-tasks.
+		index := make(map[string]int, len(*field)+len(values))
+		env := make([]string, 0, len(*field)+len(values))
+		for _, v := range slices.Concat(*field, values) {
+			key := envKey(v)
+			if i, ok := index[key]; ok {
+				env[i] = v
+				continue
+			}
+			index[key] = len(env)
+			env = append(env, v)
 		}
-
-		*field = []string{}
-		for _, v := range envSet {
-			*field = append(*field, v)
-		}
+		*field = env
 	}
 }
 
