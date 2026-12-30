@@ -55,6 +55,11 @@ func TestMountRelative(t *testing.T) {
 			path: "..",
 			bind: "type=bind,source=..,target=/target",
 		},
+		{
+			name: "Source before mount type",
+			path: "./data",
+			bind: "source=./data,type=bind,target=/target",
+		},
 	} {
 		t.Run(testcase.name, func(t *testing.T) {
 			var m MountOpt
@@ -67,6 +72,27 @@ func TestMountRelative(t *testing.T) {
 			assert.Check(t, is.DeepEqual(mount.Mount{
 				Type:   mount.TypeBind,
 				Source: abs,
+				Target: "/target",
+			}, mounts[0]))
+		})
+	}
+}
+
+func TestMountVolumeSourcePreserved(t *testing.T) {
+	for _, tc := range []string{
+		"type=volume,source=./data,target=/target",
+		"source=./data,type=volume,target=/target",
+		"source=./data,target=/target",
+	} {
+		t.Run(tc, func(t *testing.T) {
+			var m MountOpt
+			assert.NilError(t, m.Set(tc))
+
+			mounts := m.Value()
+			assert.Assert(t, is.Len(mounts, 1))
+			assert.Check(t, is.DeepEqual(mount.Mount{
+				Type:   mount.TypeVolume,
+				Source: "./data",
 				Target: "/target",
 			}, mounts[0]))
 		})
