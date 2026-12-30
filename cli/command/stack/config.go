@@ -1,15 +1,14 @@
 package stack
 
 import (
-	"bytes"
-	"fmt"
+	"io"
 
 	"github.com/docker/cli/cli"
 	"github.com/docker/cli/cli/command"
 	composeLoader "github.com/docker/cli/cli/compose/loader"
 	composetypes "github.com/docker/cli/cli/compose/types"
 	"github.com/spf13/cobra"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // configOptions holds docker stack config options
@@ -36,7 +35,7 @@ func newConfigCommand(dockerCLI command.Cli) *cobra.Command {
 				return err
 			}
 
-			_, err = fmt.Fprintf(dockerCLI.Out(), "%s", cfg)
+			_, err = io.WriteString(dockerCLI.Out(), cfg)
 			return err
 		},
 		ValidArgsFunction:     cobra.NoFileCompletions,
@@ -59,12 +58,9 @@ func outputConfig(configFiles composetypes.ConfigDetails, skipInterpolation bool
 		return "", err
 	}
 
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	err = enc.Encode(&config)
+	out, err := yaml.Dump(&config, yaml.WithV3Defaults(), yaml.WithIndent(2), yaml.WithLineWidth(-1))
 	if err != nil {
 		return "", err
 	}
-	return buf.String(), nil
+	return string(out), nil
 }
