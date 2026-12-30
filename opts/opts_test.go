@@ -491,3 +491,14 @@ func TestUmaskOpt(t *testing.T) {
 		assert.Equal(t, opt.String(), "<nil>")
 	})
 }
+
+func TestMemSwapBytesUnmarshalJSON(t *testing.T) {
+	var m MemSwapBytes
+	assert.NilError(t, m.UnmarshalJSON([]byte(`"512m"`)))
+	assert.Equal(t, m.Value(), int64(512<<20))
+
+	assert.NilError(t, m.UnmarshalJSON([]byte(`"-1"`)))
+	assert.Equal(t, m.Value(), int64(-1))
+
+	assert.ErrorContains(t, m.UnmarshalJSON([]byte(`"bogus"`)), "invalid size")
+}
