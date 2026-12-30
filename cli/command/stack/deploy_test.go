@@ -2,6 +2,7 @@ package stack
 
 import (
 	"context"
+	"errors"
 	"io"
 	"testing"
 
@@ -34,6 +35,18 @@ func TestPruneServices(t *testing.T) {
 
 	pruneServices(ctx, dockerCli, namespace, services)
 	assert.Check(t, is.DeepEqual(buildObjectIDs([]string{objectName("foo", "remove")}), apiClient.removedServices))
+}
+
+func TestPruneServicesReportsRemovalError(t *testing.T) {
+	dockerCli := test.NewFakeCli(&fakeClient{
+		services: []string{objectName("foo", "old")},
+		serviceRemoveFunc: func(string) (client.ServiceRemoveResult, error) {
+			return client.ServiceRemoveResult{}, errors.New("denied")
+		},
+	})
+
+	pruneServices(t.Context(), dockerCli, convert.NewNamespace("foo"), nil)
+	assert.Check(t, is.Equal(dockerCli.ErrBuffer().String(), "failed to remove service ID-foo_old: denied\n"))
 }
 
 // TestServiceUpdateResolveImageChanged tests that the service's
