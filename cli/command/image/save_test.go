@@ -6,11 +6,13 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/docker/cli/internal/test"
 	"github.com/moby/moby/client"
 	"gotest.tools/v3/assert"
 	is "gotest.tools/v3/assert/cmp"
+	"gotest.tools/v3/fs"
 )
 
 func TestNewSaveCommandErrors(t *testing.T) {
@@ -146,4 +148,23 @@ func TestNewSaveCommandSuccess(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestImageSavePreservesOutputOnReadError(t *testing.T) {
+	dir := fs.NewDir(t, "save-test", fs.WithFile("backup.tar", "original"))
+	defer dir.Remove()
+
+	cli := test.NewFakeCli(&fakeClient{
+		imageSaveFunc: func(images []string, options ...client.ImageSaveOption) (client.ImageSaveResult, error) {
+			stream := io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(io.ErrUnexpectedEOF))
+			return io.NopCloser(stream), nil
+		},
+	})
+	cmd := newSaveCommand(cli)
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"-o", dir.Join("backup.tar"), "image"})
+
+	assert.ErrorIs(t, cmd.Execute(), io.ErrUnexpectedEOF)
+	assert.Assert(t, fs.Equal(dir.Path(), fs.Expected(t, fs.WithFile("backup.tar", "original"))))
 }
