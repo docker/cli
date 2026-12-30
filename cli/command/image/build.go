@@ -360,7 +360,7 @@ func runBuild(ctx context.Context, dockerCli command.Cli, options buildOptions) 
 	aux := func(msg jsonstream.JSONMessage) {
 		var result buildtypes.Result
 		if err := json.Unmarshal(*msg.Aux, &result); err != nil {
-			_, _ = fmt.Fprintf(dockerCli.Err(), "Failed to parse aux message: %s", err)
+			_, _ = fmt.Fprintf(dockerCli.Err(), "Failed to parse aux message: %s\n", err)
 		} else {
 			imageID = result.ID
 		}
