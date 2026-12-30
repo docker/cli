@@ -16,50 +16,68 @@ accept contributions to make this a general-purpose module.
 
 ## Usage
 
-To generate the documentation it's recommended to do so using a Go submodule
-in your repository.
+To generate documentation for your CLI, we recommend using a separate Go
+module in your repository to keep documentation dependencies separate
+from your CLI's dependencies.
 
-We will use the example of `docker/buildx` and create a Go submodule in a
-`docs` folder (recommended):
+For example, to create a Go module in a `docs` directory:
 
 ```console
 $ mkdir docs
-$ cd ./docs
-$ go mod init github.com/docker/buildx/docs
+$ cd docs
+$ go mod init github.com/example/mycli/docs
 $ go get github.com/docker/cli-docs-tool
 ```
 
-Your `go.mod` should look like this:
+Next, create a file named `main.go` inside that directory:
 
-```text
-module github.com/docker/buildx/docs
+```go
+package main
 
-go 1.16
+import (
+	"log"
 
-require (
-	github.com/docker/cli-docs-tool v0.0.0
+	"github.com/docker/cli-docs-tool"
+	"github.com/example/mycli/commands"
 )
+
+func main() {
+	client, err := clidocstool.New(clidocstool.Options{
+		Root:      commands.NewRootCommand(),
+		SourceDir: "reference",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := client.GenAllTree(); err != nil {
+		log.Fatal(err)
+	}
+}
 ```
 
-Next, create a file named `main.go` inside that directory containing the
-following Go code from [`example/main.go`](example/main.go).
+Replace `commands.NewRootCommand()` with the function that constructs
+your CLI's Cobra command tree.
 
-Running this example should produce the following output:
+Run the generator to generate Markdown, YAML, and man pages:
 
 ```console
-$ go run main.go
-INFO: Generating Markdown for "docker buildx bake"
-INFO: Generating Markdown for "docker buildx build"
-INFO: Generating Markdown for "docker buildx create"
-INFO: Generating Markdown for "docker buildx du"
-...
-INFO: Generating YAML for "docker buildx uninstall"
-INFO: Generating YAML for "docker buildx use"
-INFO: Generating YAML for "docker buildx version"
-INFO: Generating YAML for "docker buildx"
+$ go mod tidy
+$ go run .
 ```
 
-Generated docs will be available in the `./docs` folder of the project.
+Generated documentation will be available in `./reference`.
+
+The Markdown generator updates the content between the
+`<!---MARKER_GEN_START-->` and `<!---MARKER_GEN_END-->` markers,
+preserving handwritten content outside those markers.
+
+The YAML and man page generators use the `## Description` and
+`## Examples` sections of the Markdown files to populate command
+descriptions and examples.
+
+See the [example](example/) for a complete example that generates
+documentation for a Docker CLI plugin and writes different documentation
+formats to separate directories.
 
 ## Contributing
 
