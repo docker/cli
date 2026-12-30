@@ -311,6 +311,21 @@ image_id: imageID3
 	}
 }
 
+func TestImageContextWriteDigestWithoutTag(t *testing.T) {
+	const digest = "sha256:cbbf2f9a99b47fc460d422812b6a5adff7dfee951d8fa2e4a98caa0382cfbdbf"
+	images := []image.Summary{{RepoDigests: []string{"image@" + digest}}}
+	var out bytes.Buffer
+	ctx := ImageContext{
+		Context: Context{
+			Format: "{{.Repository}} {{.Tag}} {{.Digest}}",
+			Output: &out,
+		},
+	}
+
+	assert.NilError(t, ImageWrite(ctx, images))
+	assert.Equal(t, out.String(), "image <none> "+digest+"\n")
+}
+
 func TestImageContextWriteWithNoImage(t *testing.T) {
 	out := bytes.NewBufferString("")
 	images := []image.Summary{}
