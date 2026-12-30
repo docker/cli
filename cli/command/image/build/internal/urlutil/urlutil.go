@@ -19,7 +19,8 @@ var urlPathWithFragmentSuffix = lazyregexp.New(`\.git(?:#.+)?$`)
 // has a http:// or https:// scheme. No validation is performed to verify if the
 // URL is well-formed.
 func IsURL(str string) bool {
-	return strings.HasPrefix(str, "https://") || strings.HasPrefix(str, "http://")
+	return (len(str) >= 8 && strings.EqualFold(str[:8], "https://")) ||
+		(len(str) >= 7 && strings.EqualFold(str[:7], "http://"))
 }
 
 // IsGitURL returns true if the provided str is a remote git repository "URL".
