@@ -172,6 +172,42 @@ func FromList(options ...string) cobra.CompletionFunc {
 	return Unique(cobra.FixedCompletions(options, cobra.ShellCompDirectiveNoFileComp))
 }
 
+// FromPrefixedList offers case-insensitive completion for the given list
+// of options, allowing the common prefix to be omitted when matching.
+// Options are returned with their original spelling, including the prefix
+// if present.
+//
+// Shells may apply additional filtering to the returned candidates.
+// Completing lowercase or unprefixed input to its canonical form therefore
+// depends on the shell's completion behavior and configuration.
+//
+// Positional arguments are ignored. Callers can wrap the completion
+// function with [Unique] to exclude previously consumed arguments.
+func FromPrefixedList(prefix string, options ...string) cobra.CompletionFunc {
+	// Bash's global "completion-ignore-case" option affects Readline
+	// (https://askubuntu.com/a/87066), but not compgen -W, which Cobra's
+	// generated completion script uses to filter candidates. Completing
+	// lowercase or unprefixed input therefore requires changes to the
+	// generated completion script.
+	//
+	// Zsh supports configurable completion matching rules:
+	// https://superuser.com/a/1092328
+	//
+	// Fish supports case-insensitive and fuzzy matching by default.
+	prefix = strings.ToUpper(prefix)
+	return func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		match := strings.ToUpper(toComplete)
+		var names []string
+		for _, option := range options {
+			name := strings.ToUpper(option)
+			if strings.HasPrefix(name, match) || strings.HasPrefix(strings.TrimPrefix(name, prefix), match) {
+				names = append(names, option)
+			}
+		}
+		return names, cobra.ShellCompDirectiveNoFileComp
+	}
+}
+
 // WithPrefix prefixes every element in the slice with the given prefix.
 // It is a helper for building "--filter" completions, where each candidate
 // value is offered as "key=value".
