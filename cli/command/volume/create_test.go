@@ -154,6 +154,53 @@ func TestVolumeCreateWithFlags(t *testing.T) {
 	assert.Check(t, is.Equal(strings.TrimSpace(cli.OutBuffer().String()), name))
 }
 
+func TestVolumeCreateInspectLabels(t *testing.T) {
+	const name = "testvolcreatelabel"
+	for _, tc := range []struct {
+		name   string
+		args   []string
+		labels map[string]string
+	}{
+		{
+			name:   "single",
+			args:   []string{"--label", "foo=bar", name},
+			labels: map[string]string{"foo": "bar"},
+		},
+		{
+			name:   "multiple",
+			args:   []string{name, "--label", "foo=bar", "--label", "baz=foo"},
+			labels: map[string]string{"foo": "bar", "baz": "foo"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var created volume.Volume
+			cli := test.NewFakeCli(&fakeClient{
+				volumeCreateFunc: func(options client.VolumeCreateOptions) (client.VolumeCreateResult, error) {
+					assert.Equal(t, options.Name, name)
+					assert.DeepEqual(t, options.Labels, tc.labels)
+					created = volume.Volume{Name: options.Name, Labels: options.Labels}
+					return client.VolumeCreateResult{Volume: created}, nil
+				},
+				volumeInspectFunc: func(volumeID string) (client.VolumeInspectResult, error) {
+					assert.Equal(t, volumeID, created.Name)
+					return client.VolumeInspectResult{Volume: created}, nil
+				},
+			})
+			create := newCreateCommand(cli)
+			create.SetArgs(tc.args)
+			assert.NilError(t, create.Execute())
+
+			for key, value := range tc.labels {
+				cli.OutBuffer().Reset()
+				inspect := newInspectCommand(cli)
+				inspect.SetArgs([]string{"--format={{ .Labels." + key + " }}", name})
+				assert.NilError(t, inspect.Execute())
+				assert.Equal(t, strings.TrimSpace(cli.OutBuffer().String()), value)
+			}
+		})
+	}
+}
+
 func TestVolumeCreateCluster(t *testing.T) {
 	cli := test.NewFakeCli(&fakeClient{
 		volumeCreateFunc: func(options client.VolumeCreateOptions) (client.VolumeCreateResult, error) {
