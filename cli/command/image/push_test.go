@@ -118,3 +118,13 @@ func TestRunPushRespectsNoColorForAuxNotes(t *testing.T) {
 	assert.Assert(t, strings.Contains(out, "sha256:1111111111111111111111111111111111111111111111111111111111111111 -> sha256:2222222222222222222222222222222222222222222222222222222222222222"))
 	assert.Assert(t, !strings.Contains(out, "\x1b["), "output should not contain ANSI escape codes, output: %s", out)
 }
+
+func TestRunPushInvalidPlatform(t *testing.T) {
+	cli := test.NewFakeCli(&fakeClient{})
+	err := runPush(t.Context(), cli, pushOptions{
+		remote:   "image:tag",
+		platform: "invalid/platform/extra/parts",
+	})
+	assert.ErrorContains(t, err, "cannot parse platform specifier")
+	assert.Equal(t, cli.ErrBuffer().String(), "Invalid platform invalid/platform/extra/parts\n")
+}

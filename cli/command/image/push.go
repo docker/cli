@@ -78,7 +78,7 @@ func runPush(ctx context.Context, dockerCli command.Cli, opts pushOptions) error
 	if opts.platform != "" {
 		p, err := platforms.Parse(opts.platform)
 		if err != nil {
-			_, _ = fmt.Fprintf(dockerCli.Err(), "Invalid platform %s", opts.platform)
+			_, _ = fmt.Fprintf(dockerCli.Err(), "Invalid platform %s\n", opts.platform)
 			return err
 		}
 		platform = &p

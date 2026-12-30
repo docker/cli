@@ -88,6 +88,29 @@ func TestRunBuildResetsUidAndGidInContext(t *testing.T) {
 	assert.DeepEqual(t, expected, headers, cmpTarHeaderNameAndOwner)
 }
 
+func TestRunBuildInvalidAuxMessage(t *testing.T) {
+	t.Setenv("DOCKER_BUILDKIT", "0")
+	cli := test.NewFakeCli(&fakeClient{
+		imageBuildFunc: func(ctx context.Context, buildContext io.Reader, options client.ImageBuildOptions) (client.ImageBuildResult, error) {
+			return client.ImageBuildResult{
+				Body: io.NopCloser(bytes.NewBufferString(`{"aux":"invalid"}` + "\n")),
+			}, nil
+		},
+	})
+
+	dir := fs.NewDir(t, t.Name(),
+		fs.WithFile("Dockerfile", "FROM alpine:frozen\n"))
+	defer dir.Remove()
+
+	options := newBuildOptions()
+	options.context = dir.Path()
+	assert.NilError(t, runBuild(t.Context(), cli, options))
+
+	errOut := cli.ErrBuffer().String()
+	assert.Assert(t, bytes.HasPrefix([]byte(errOut), []byte("Failed to parse aux message: ")))
+	assert.Assert(t, bytes.HasSuffix([]byte(errOut), []byte("\n")), "expected trailing newline in stderr, got %q", errOut)
+}
+
 func TestRunBuildDockerfileOutsideContext(t *testing.T) {
 	t.Setenv("DOCKER_BUILDKIT", "0")
 	dir := fs.NewDir(t, t.Name(),
