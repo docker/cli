@@ -4,42 +4,32 @@ import (
 	"context"
 	"os"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/moby/moby/client"
 	"github.com/moby/sys/signal"
+	"gotest.tools/v3/assert"
+	is "gotest.tools/v3/assert/cmp"
 )
 
+// TestForwardSignals verifies that ForwardAllSignals forwards pending
+// signals in order before returning when the channel is closed.
 func TestForwardSignals(t *testing.T) {
-	ctx := t.Context()
+	synctest.Test(t, func(t *testing.T) {
+		var received []string
+		apiClient := &fakeClient{containerKillFunc: func(ctx context.Context, container string, options client.ContainerKillOptions) (client.ContainerKillResult, error) {
+			assert.Check(t, is.Equal(container, t.Name()))
+			received = append(received, options.Signal)
+			return client.ContainerKillResult{}, nil
+		}}
 
-	called := make(chan struct{})
-	apiClient := &fakeClient{containerKillFunc: func(ctx context.Context, container string, options client.ContainerKillOptions) (client.ContainerKillResult, error) {
-		close(called)
-		return client.ContainerKillResult{}, nil
-	}}
+		sigc := make(chan os.Signal, 2)
+		sigc <- signal.SignalMap["INT"]
+		sigc <- signal.SignalMap["TERM"]
+		close(sigc)
 
-	sigc := make(chan os.Signal)
-	defer close(sigc)
+		ForwardAllSignals(t.Context(), apiClient, t.Name(), sigc)
 
-	go ForwardAllSignals(ctx, apiClient, t.Name(), sigc)
-
-	timer := time.NewTimer(30 * time.Second)
-	defer timer.Stop()
-
-	select {
-	case <-timer.C:
-		t.Fatal("timeout waiting to send signal")
-	case sigc <- signal.SignalMap["TERM"]:
-	}
-	if !timer.Stop() {
-		<-timer.C
-	}
-	timer.Reset(30 * time.Second)
-
-	select {
-	case <-called:
-	case <-timer.C:
-		t.Fatal("timeout waiting for signal to be processed")
-	}
+		assert.Check(t, is.DeepEqual(received, []string{"INT", "TERM"}))
+	})
 }

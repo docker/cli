@@ -107,7 +107,7 @@ func RunAttach(ctx context.Context, dockerCLI command.Cli, containerID string, o
 		// but without cancellation to avoid ForwardAllSignals from returning
 		// before all signals are forwarded.
 		bgCtx := context.WithoutCancel(ctx)
-		go ForwardAllSignals(bgCtx, apiClient, containerID, sigc)
+		go forwardAllSignals(bgCtx, apiClient, containerID, sigc)
 		defer signal.StopCatch(sigc)
 	}
 
