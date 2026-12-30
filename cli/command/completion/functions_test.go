@@ -192,7 +192,8 @@ func TestCompleteFileNames(t *testing.T) {
 func TestCompleteFromList(t *testing.T) {
 	expected := []string{"one", "two", "three"}
 
-	values, directives := FromList(expected...)(nil, nil, "")
+	// Positional arguments should not affect the completion candidates.
+	values, directives := FromList(expected...)(nil, []string{"two"}, "")
 	assert.Check(t, is.Equal(directives&cobra.ShellCompDirectiveNoFileComp, cobra.ShellCompDirectiveNoFileComp), "Should not perform file completion")
 	assert.Check(t, is.DeepEqual(values, expected))
 }

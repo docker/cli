@@ -169,7 +169,7 @@ func EnvVarNames() cobra.CompletionFunc {
 
 // FromList offers completion for the given list of options.
 func FromList(options ...string) cobra.CompletionFunc {
-	return Unique(cobra.FixedCompletions(options, cobra.ShellCompDirectiveNoFileComp))
+	return cobra.FixedCompletions(options, cobra.ShellCompDirectiveNoFileComp)
 }
 
 // WithPrefix prefixes every element in the slice with the given prefix.
