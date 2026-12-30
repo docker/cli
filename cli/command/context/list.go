@@ -4,6 +4,7 @@
 package context
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"slices"
@@ -44,9 +45,6 @@ func newListCommand(dockerCLI command.Cli) *cobra.Command {
 }
 
 func runList(dockerCli command.Cli, opts *listOptions) error {
-	if opts.format == "" {
-		opts.format = formatter.TableFormatKey
-	}
 	contextMap, err := dockerCli.ContextStore().List()
 	if err != nil {
 		return err
@@ -115,9 +113,10 @@ func runList(dockerCli command.Cli, opts *listOptions) error {
 }
 
 func format(dockerCli command.Cli, opts *listOptions, contexts []*formatter.ClientContext) error {
+	source := cmp.Or(opts.format, dockerCli.ConfigFile().ContextsFormat, formatter.TableFormatKey)
 	contextCtx := formatter.Context{
 		Output: dockerCli.Out(),
-		Format: formatter.NewClientContextFormat(opts.format, opts.quiet),
+		Format: formatter.NewClientContextFormat(source, opts.quiet),
 	}
 	return formatter.ClientContextWrite(contextCtx, contexts)
 }

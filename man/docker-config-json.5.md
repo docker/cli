@@ -31,6 +31,10 @@ Docker's client uses this property. If this property is not set, the client
 falls back to the default table format. For a list of supported formatting
 directives, see **docker-ps(1)**.
 
+* The `contextsFormat` property sets the default output format for `docker context ls`.
+Use `--format` to override it for a single command or `--quiet` to print only
+context names. The default is a table.
+
 * The `detachKeys` property specifies the default key sequence which
 detaches the container. When the `--detach-keys` flag is not provide
 with the `docker attach`, `docker exec`, `docker run` or `docker
