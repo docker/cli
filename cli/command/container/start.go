@@ -155,9 +155,7 @@ func RunStart(ctx context.Context, dockerCli command.Cli, opts *StartOptions) er
 
 		// 5. Wait for attachment to break.
 		if c.Container.Config.Tty && dockerCli.Out().IsTerminal() {
-			if err := monitorTTYSize(ctx, dockerCli, c.Container.ID, false); err != nil {
-				_, _ = fmt.Fprintln(dockerCli.Err(), "Error monitoring TTY size:", err)
-			}
+			monitorTTYSize(ctx, consoleSizeFunc(dockerCli.Out().GetTtySize), containerResizeFunc(dockerCli.Client(), c.Container.ID))
 		}
 		result := <-resultCh
 		if result.err != nil {
