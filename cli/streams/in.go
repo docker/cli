@@ -66,9 +66,12 @@ func (i *In) RestoreTerminal() {
 // CheckTty reports an error when stdin is requested for a TTY-enabled
 // container, but the client stdin is not itself a terminal (for example,
 // when input is piped or redirected).
+//
+// Deprecated: Check the attachment options and [In.IsTerminal] directly.
+//
+//go:fix inline
 func (i *In) CheckTty(attachStdin, ttyMode bool) error {
-	// TODO(thaJeztah): consider inlining this code and deprecating the method.
-	if !ttyMode || !attachStdin || i.cs.isTerminal() {
+	if !ttyMode || !attachStdin || i.IsTerminal() {
 		return nil
 	}
 	return errors.New("cannot attach stdin to a TTY-enabled container because stdin is not a terminal")
