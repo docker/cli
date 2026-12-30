@@ -23,13 +23,12 @@ func newIPNetSliceValue(val []net.IPNet, p *[]net.IPNet) *ipNetSliceValue {
 // Set converts, and assigns, the comma-separated IPNet argument string representation as the []net.IPNet value of this flag.
 // If Set is called on a flag that already has a []net.IPNet assigned, the newly converted values will be appended.
 func (s *ipNetSliceValue) Set(val string) error {
-
 	// remove all quote characters
 	rmQuote := strings.NewReplacer(`"`, "", `'`, "", "`", "")
 
 	// read flag arguments with CSV parser
 	ipNetStrSlice, err := readAsCSV(rmQuote.Replace(val))
-	if err != nil && err != io.EOF {
+	if err != nil && err != io.EOF { //nolint:errorlint // not using errors.Is for compatibility with go1.12
 		return err
 	}
 
@@ -61,7 +60,6 @@ func (s *ipNetSliceValue) Type() string {
 
 // String defines a "native" format for this net.IPNet slice flag value.
 func (s *ipNetSliceValue) String() string {
-
 	ipNetStrSlice := make([]string, len(*s.value))
 	for i, n := range *s.value {
 		ipNetStrSlice[i] = n.String()
@@ -69,6 +67,48 @@ func (s *ipNetSliceValue) String() string {
 
 	out, _ := writeAsCSV(ipNetStrSlice)
 	return "[" + out + "]"
+}
+
+func (s *ipNetSliceValue) fromString(val string) (net.IPNet, error) {
+	_, n, err := net.ParseCIDR(strings.TrimSpace(val))
+	if err != nil {
+		return net.IPNet{}, fmt.Errorf("invalid string being converted to CIDR: %s", val)
+	}
+	return *n, nil
+}
+
+func (s *ipNetSliceValue) toString(val net.IPNet) string {
+	return val.String()
+}
+
+func (s *ipNetSliceValue) Append(val string) error {
+	n, err := s.fromString(val)
+	if err != nil {
+		return err
+	}
+	*s.value = append(*s.value, n)
+	return nil
+}
+
+func (s *ipNetSliceValue) Replace(val []string) error {
+	out := make([]net.IPNet, len(val))
+	for i, d := range val {
+		n, err := s.fromString(d)
+		if err != nil {
+			return err
+		}
+		out[i] = n
+	}
+	*s.value = out
+	return nil
+}
+
+func (s *ipNetSliceValue) GetSlice() []string {
+	out := make([]string, len(*s.value))
+	for i, d := range *s.value {
+		out[i] = s.toString(d)
+	}
+	return out
 }
 
 func ipNetSliceConv(val string) (interface{}, error) {

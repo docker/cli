@@ -289,7 +289,7 @@ github.com/sirupsen/logrus/hooks/slog
 ## explicit; go 1.15
 github.com/spf13/cobra
 github.com/spf13/cobra/doc
-# github.com/spf13/pflag v1.0.10
+# github.com/spf13/pflag v1.1.0 => github.com/thaJeztah/pflag v1.0.3-0.20261220145425-2cce7b8d973f
 ## explicit; go 1.12
 github.com/spf13/pflag
 # github.com/tonistiigi/go-rosetta v0.0.0-20220804170347-3f4430f2d346
@@ -587,3 +587,4 @@ gotest.tools/v3/skip
 # tags.cncf.io/container-device-interface v1.1.2
 ## explicit; go 1.23
 tags.cncf.io/container-device-interface/pkg/parser
+# github.com/spf13/pflag => github.com/thaJeztah/pflag v1.0.3-0.20261220145425-2cce7b8d973f
