@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/docker/cli/cli/streams"
@@ -107,8 +108,8 @@ func TestRunBuildInvalidAuxMessage(t *testing.T) {
 	assert.NilError(t, runBuild(t.Context(), cli, options))
 
 	errOut := cli.ErrBuffer().String()
-	assert.Assert(t, bytes.HasPrefix([]byte(errOut), []byte("Failed to parse aux message: ")))
-	assert.Assert(t, bytes.HasSuffix([]byte(errOut), []byte("\n")), "expected trailing newline in stderr, got %q", errOut)
+	assert.Assert(t, strings.HasPrefix(errOut, "Failed to parse aux message: "))
+	assert.Assert(t, strings.HasSuffix(errOut, "\n"), "expected trailing newline in stderr, got %q", errOut)
 }
 
 func TestRunBuildDockerfileOutsideContext(t *testing.T) {
