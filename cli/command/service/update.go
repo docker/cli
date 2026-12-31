@@ -920,41 +920,57 @@ func removeItems(
 }
 
 func updateMounts(flags *pflag.FlagSet, mounts *[]mount.Mount) error {
-	mountsByTarget := map[string]mount.Mount{}
+	addedByTarget := map[string]mount.Mount{}
+	var added []mount.Mount
 
 	if flags.Changed(flagMountAdd) {
 		values := flags.Lookup(flagMountAdd).Value.(*opts.MountOpt).Value()
 		for _, mnt := range values {
-			if _, ok := mountsByTarget[mnt.Target]; ok {
+			if _, ok := addedByTarget[mnt.Target]; ok {
 				return errors.New("duplicate mount target")
 			}
-			mountsByTarget[mnt.Target] = mnt
+			addedByTarget[mnt.Target] = mnt
+			added = append(added, mnt)
 		}
 	}
-
-	// Add old list of mount points minus updated one.
-	for _, mnt := range *mounts {
-		if _, ok := mountsByTarget[mnt.Target]; !ok {
-			mountsByTarget[mnt.Target] = mnt
-		}
-	}
-
-	newMounts := make([]mount.Mount, 0, len(mountsByTarget))
 
 	toRemove := buildToRemoveSet(flags, flagMountRemove)
 
-	for _, mnt := range mountsByTarget {
-		if _, exists := toRemove[mnt.Target]; !exists {
-			newMounts = append(newMounts, mnt)
+	// Preserve the existing mount order: mounts are a list on the service
+	// spec, and reordering untouched mounts changes the TaskSpec even
+	// when the user did not intend to touch them. Added mounts replace
+	// an existing mount with the same target in place; genuinely new
+	// mounts are appended in flag order.
+	replaced := map[string]struct{}{}
+	seen := map[string]struct{}{}
+	newMounts := make([]mount.Mount, 0, len(*mounts)+len(added))
+
+	for _, mnt := range *mounts {
+		if _, exists := toRemove[mnt.Target]; exists {
+			continue
 		}
+		if _, exists := seen[mnt.Target]; exists {
+			continue
+		}
+		seen[mnt.Target] = struct{}{}
+		if replacement, ok := addedByTarget[mnt.Target]; ok {
+			replaced[mnt.Target] = struct{}{}
+			newMounts = append(newMounts, replacement)
+			continue
+		}
+		newMounts = append(newMounts, mnt)
 	}
-	// Sort mounts by source, then by target.
-	slices.SortFunc(newMounts, func(a, b mount.Mount) int {
-		return cmp.Or(
-			cmp.Compare(a.Source, b.Source),
-			cmp.Compare(a.Target, b.Target),
-		)
-	})
+
+	for _, mnt := range added {
+		if _, exists := toRemove[mnt.Target]; exists {
+			continue
+		}
+		if _, exists := replaced[mnt.Target]; exists {
+			continue
+		}
+		newMounts = append(newMounts, mnt)
+	}
+
 	*mounts = newMounts
 	return nil
 }

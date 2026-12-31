@@ -246,8 +246,8 @@ func TestUpdateMounts(t *testing.T) {
 
 	updateMounts(flags, &mounts)
 	assert.Assert(t, is.Len(mounts, 2))
-	assert.Check(t, is.Equal("/toadd", mounts[0].Target))
-	assert.Check(t, is.Equal("/tokeep", mounts[1].Target))
+	assert.Check(t, is.Equal("/tokeep", mounts[0].Target))
+	assert.Check(t, is.Equal("/toadd", mounts[1].Target))
 }
 
 func TestUpdateServiceForcePreservesMountOrder(t *testing.T) {
@@ -289,8 +289,48 @@ func TestUpdateMountsWithDuplicateMounts(t *testing.T) {
 	updateMounts(flags, &mounts)
 	assert.Assert(t, is.Len(mounts, 3))
 	assert.Check(t, is.Equal("/tokeep1", mounts[0].Target))
-	assert.Check(t, is.Equal("/tokeep2", mounts[1].Target))
-	assert.Check(t, is.Equal("/toadd", mounts[2].Target))
+	assert.Check(t, is.Equal("/toadd", mounts[1].Target))
+	assert.Check(t, is.Equal("/tokeep2", mounts[2].Target))
+	// The added mount replaces the existing mount with the same target in place.
+	assert.Check(t, is.Equal("vol4", mounts[1].Source))
+}
+
+func TestUpdateMountsPreservesExistingOrder(t *testing.T) {
+	t.Run("mount-add appends without reordering", func(t *testing.T) {
+		flags := newUpdateCommand(nil).Flags()
+		assert.NilError(t, flags.Set("mount-add", "type=volume,source=new-volume,target=/data/new"))
+
+		mounts := []mount.Mount{
+			{Type: mount.TypeVolume, Source: "z-volume", Target: "/data/z"},
+			{Type: mount.TypeVolume, Source: "a-volume", Target: "/data/a"},
+			{Type: mount.TypeVolume, Source: "m-volume", Target: "/data/m"},
+		}
+
+		assert.NilError(t, updateMounts(flags, &mounts))
+		assert.DeepEqual(t, mounts, []mount.Mount{
+			{Type: mount.TypeVolume, Source: "z-volume", Target: "/data/z"},
+			{Type: mount.TypeVolume, Source: "a-volume", Target: "/data/a"},
+			{Type: mount.TypeVolume, Source: "m-volume", Target: "/data/m"},
+			{Type: mount.TypeVolume, Source: "new-volume", Target: "/data/new"},
+		})
+	})
+
+	t.Run("mount-rm keeps relative order", func(t *testing.T) {
+		flags := newUpdateCommand(nil).Flags()
+		assert.NilError(t, flags.Set("mount-rm", "/data/a"))
+
+		mounts := []mount.Mount{
+			{Type: mount.TypeVolume, Source: "z-volume", Target: "/data/z"},
+			{Type: mount.TypeVolume, Source: "a-volume", Target: "/data/a"},
+			{Type: mount.TypeVolume, Source: "m-volume", Target: "/data/m"},
+		}
+
+		assert.NilError(t, updateMounts(flags, &mounts))
+		assert.DeepEqual(t, mounts, []mount.Mount{
+			{Type: mount.TypeVolume, Source: "z-volume", Target: "/data/z"},
+			{Type: mount.TypeVolume, Source: "m-volume", Target: "/data/m"},
+		})
+	})
 }
 
 func TestUpdatePorts(t *testing.T) {
