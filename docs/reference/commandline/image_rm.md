@@ -154,7 +154,7 @@ alpine:latest           a8560b36e8b8       37.8MB         11.2MB    U
 ├─ linux/riscv64        1de5eb4a9a67           0B             0B
 └─ linux/s390x          fe0dcdd1f783           0B             0B
  
-$ docker image --platform=linux/amd64,linux/ppc64le --force alpine
+$ docker image rm --platform=linux/amd64,linux/ppc64le --force alpine
 Deleted: sha256:1c4eef651f65e2f7daee7ee785882ac164b02b78fb74503052a26dc061c90474
 Deleted: sha256:9ed53fd3b83120f78b33685d930ce9bf5aa481f6e2d165c42cbbddbeaa196f6f
 ```
