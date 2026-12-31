@@ -94,7 +94,7 @@ the `myplugin` plugin.
 $ docker plugin inspect -f '{{with $mount := index .Settings.Mounts 0}}{{$mount.Source}}{{end}}' myplugin
 /foo
 
-$ docker plugins set myplugin mymount.source=/bar
+$ docker plugin set myplugin mymount.source=/bar
 
 $ docker plugin inspect -f '{{with $mount := index .Settings.Mounts 0}}{{$mount.Source}}{{end}}' myplugin
 /bar
@@ -102,7 +102,7 @@ $ docker plugin inspect -f '{{with $mount := index .Settings.Mounts 0}}{{$mount.
 
 > [!NOTE]
 > Since only `source` is settable in `mymount`,
-> `docker plugins set mymount=/bar myplugin` would work too.
+> `docker plugin set mymount=/bar myplugin` would work too.
 
 ### Change a device path
 
@@ -114,7 +114,7 @@ $ docker plugin inspect -f '{{with $device := index .Settings.Devices 0}}{{$devi
 
 /dev/foo
 
-$ docker plugins set myplugin mydevice.path=/dev/bar
+$ docker plugin set myplugin mydevice.path=/dev/bar
 
 $ docker plugin inspect -f '{{with $device := index .Settings.Devices 0}}{{$device.Path}}{{end}}' myplugin
 
@@ -123,7 +123,7 @@ $ docker plugin inspect -f '{{with $device := index .Settings.Devices 0}}{{$devi
 
 > [!NOTE]
 > Since only `path` is settable in `mydevice`,
-> `docker plugins set mydevice=/dev/bar myplugin` would work too.
+> `docker plugin set mydevice=/dev/bar myplugin` would work too.
 
 ### Change the source of the arguments
 
@@ -134,7 +134,7 @@ $ docker plugin inspect -f '{{.Settings.Args}}' myplugin
 
 ["foo", "bar"]
 
-$ docker plugins set myplugin myargs="foo bar baz"
+$ docker plugin set myplugin myargs="foo bar baz"
 
 $ docker plugin inspect -f '{{.Settings.Args}}' myplugin
 
