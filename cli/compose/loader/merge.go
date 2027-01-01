@@ -112,13 +112,14 @@ func toServiceSecretConfigsMap(s any) (map[any]any, error) {
 }
 
 func toServiceConfigObjConfigsMap(s any) (map[any]any, error) {
-	secrets, ok := s.([]types.ServiceConfigObjConfig)
+	configs, ok := s.([]types.ServiceConfigObjConfig)
 	if !ok {
-		return nil, fmt.Errorf("not a serviceSecretConfig: %v", s)
+		return nil, fmt.Errorf("not a serviceConfigObjConfig: %v", s)
 	}
 	m := map[any]any{}
-	for _, secret := range secrets {
-		m[secret.Source] = secret
+	for _, config := range configs {
+		target := cmp.Or(config.Target, config.Source)
+		m[target] = config
 	}
 	return m, nil
 }
@@ -165,7 +166,7 @@ func toSServiceConfigObjConfigsSlice(dst reflect.Value, m map[any]any) error {
 		s = append(s, v.(types.ServiceConfigObjConfig))
 	}
 	slices.SortFunc(s, func(a, b types.ServiceConfigObjConfig) int {
-		return cmp.Compare(a.Source, b.Source)
+		return cmp.Or(cmp.Compare(a.Source, b.Source), cmp.Compare(a.Target, b.Target))
 	})
 	dst.Set(reflect.ValueOf(s))
 	return nil
