@@ -60,6 +60,9 @@ Total reclaimed space: 16.43 MB
 The filtering flag (`--filter`) format is of "key=value". If there is more
 than one filter, then pass multiple flags (e.g., `--filter "foo=bar" --filter "bif=baz"`).
 
+Unless you use `--force`, the confirmation prompt shows the requested `until`
+and `label` filters, including defaults from `pruneFilters` in `config.json`.
+
 When multiple filters are provided, they are combined as follows:
 
 - Multiple filters with **different keys** are combined using AND logic.
@@ -104,9 +107,7 @@ images without the specified labels.
 > However, if you are using negative filtering (testing for the absence of a
 > label or that a label doesn't have a specific value), this type of filter
 > doesn't work with `docker image ls` so you cannot easily predict which images
-> will be removed. In addition, the confirmation prompt for `docker image prune`
-> always warns that all dangling images will be removed, even if you are using
-> `--filter`.
+> will be removed.
 
 The following removes images created before `2017-01-04T00:00:00`:
 
