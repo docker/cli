@@ -517,6 +517,39 @@ func TestLoadMultipleConfigobjsConfig(t *testing.T) {
 			},
 		},
 		{
+			name: "same_source_different_targets",
+			configBase: map[string]any{
+				"configs": []any{
+					map[string]any{"source": "app_config", "target": "/etc/primary.conf"},
+				},
+			},
+			configOverride: map[string]any{
+				"configs": []any{
+					map[string]any{"source": "app_config", "target": "/etc/secondary.conf"},
+				},
+			},
+			expected: []types.ServiceConfigObjConfig{
+				{Source: "app_config", Target: "/etc/primary.conf"},
+				{Source: "app_config", Target: "/etc/secondary.conf"},
+			},
+		},
+		{
+			name: "same_target_different_sources",
+			configBase: map[string]any{
+				"configs": []any{
+					map[string]any{"source": "base_config", "target": "/etc/worker.conf"},
+				},
+			},
+			configOverride: map[string]any{
+				"configs": []any{
+					map[string]any{"source": "override_config", "target": "/etc/worker.conf"},
+				},
+			},
+			expected: []types.ServiceConfigObjConfig{
+				{Source: "override_config", Target: "/etc/worker.conf"},
+			},
+		},
+		{
 			name: "override_same_source",
 			configBase: map[string]any{
 				"configs": []any{
