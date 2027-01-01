@@ -266,3 +266,21 @@ imageID6   17 years ago   /bin/bash echo                                  183MB 
 		})
 	}
 }
+
+func TestHistoryMultilineCreatedBy(t *testing.T) {
+	const command = "RUN /bin/sh -c echo one\necho two\r\n"
+	history := client.ImageHistoryResult{
+		Items: []image.HistoryResponseItem{{ID: "imageID", CreatedBy: command}},
+	}
+	var out bytes.Buffer
+	ctx := formatter.Context{Format: newHistoryFormat("table", false, true), Trunc: true, Output: &out}
+	assert.NilError(t, historyWrite(ctx, true, history))
+	assert.Equal(t, strings.Count(out.String(), "\n"), 2)
+	assert.Assert(t, strings.Contains(out.String(), "echo one echo two"))
+
+	out.Reset()
+	ctx.Trunc = false
+	ctx.Format = "{{.CreatedBy}}"
+	assert.NilError(t, historyWrite(ctx, true, history))
+	assert.Equal(t, out.String(), command+"\n")
+}

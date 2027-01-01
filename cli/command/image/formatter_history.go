@@ -51,7 +51,11 @@ func historyWrite(fmtCtx formatter.Context, human bool, history client.ImageHist
 		},
 	}
 	return fmtCtx.Write(historyCtx, func(format func(subContext formatter.SubContext) error) error {
+		lineBreaks := strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
 		for _, h := range history.Items {
+			if fmtCtx.Format.IsTable() {
+				h.CreatedBy = lineBreaks.Replace(h.CreatedBy)
+			}
 			if err := format(&historyContext{
 				trunc: fmtCtx.Trunc,
 				h:     h,
