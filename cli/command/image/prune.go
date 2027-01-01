@@ -1,9 +1,13 @@
+// FIXME(thaJeztah): remove once we are a module; the go:build directive prevents go from downgrading language version to go1.16:
+//go:build go1.26
+
 package image
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -13,6 +17,7 @@ import (
 	"github.com/docker/cli/internal/prompt"
 	"github.com/docker/cli/opts"
 	"github.com/docker/go-units"
+	"github.com/fvbommel/sortorder"
 	"github.com/moby/moby/client"
 	"github.com/spf13/cobra"
 )
@@ -63,22 +68,58 @@ func newPruneCommand(dockerCLI command.Cli) *cobra.Command {
 }
 
 const (
-	allImageWarning = `WARNING! This will remove all images without at least one container associated to them.
-Are you sure you want to continue?`
-	danglingWarning = `WARNING! This will remove all dangling images.
-Are you sure you want to continue?`
+	allImageWarning = `WARNING! This will remove all images without at least one container associated to them.`
+	danglingWarning = `WARNING! This will remove all dangling images.`
 )
+
+// confirmationMessage builds the confirmation prompt for "docker image prune".
+// Active filters are listed in natural sort order when present; the "dangling"
+// filter is omitted because it is synthesized from --all and reflected in the
+// warning text.
+func confirmationMessage(all bool, pruneFilters client.Filters) string {
+	warning := danglingWarning
+	if all {
+		warning = allImageWarning
+	}
+
+	var filters []string
+	for name, values := range pruneFilters {
+		if name == "dangling" {
+			continue
+		}
+		for v, enabled := range values {
+			if enabled {
+				filters = append(filters, name+"="+v)
+			}
+		}
+	}
+	if len(filters) == 0 {
+		return warning + "\nAre you sure you want to continue?"
+	}
+
+	slices.SortFunc(filters, sortorder.NaturalCompare)
+	var sb strings.Builder
+	sb.WriteString(warning)
+	sb.WriteString("\n\n  Items to be pruned will be filtered with:\n")
+	for _, f := range filters {
+		// Keep each filter on one line and make trailing spaces from config.json visible.
+		if strings.HasSuffix(f, " ") || strings.ContainsFunc(f, func(r rune) bool { return !strconv.IsPrint(r) }) {
+			f = strconv.Quote(f)
+		}
+		sb.WriteString("  - ")
+		sb.WriteString(f)
+		sb.WriteByte('\n')
+	}
+	sb.WriteString("\nAre you sure you want to continue?")
+	return sb.String()
+}
 
 func runPrune(ctx context.Context, dockerCli command.Cli, options pruneOptions) (spaceReclaimed uint64, output string, err error) {
 	pruneFilters := command.PruneFilters(dockerCli, options.filter.Value())
 	pruneFilters.Add("dangling", strconv.FormatBool(!options.all))
 
-	warning := danglingWarning
-	if options.all {
-		warning = allImageWarning
-	}
 	if !options.force {
-		r, err := prompt.Confirm(ctx, dockerCli.In(), dockerCli.Out(), warning)
+		r, err := prompt.Confirm(ctx, dockerCli.In(), dockerCli.Out(), confirmationMessage(options.all, pruneFilters))
 		if err != nil {
 			return 0, "", err
 		}
