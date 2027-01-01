@@ -442,7 +442,7 @@ func TestCopyToContainerStdinReportsTransferredSize(t *testing.T) {
 	})
 	assert.NilError(t, err)
 	errOut := fakeCli.ErrBuffer().String()
-	assert.Check(t, is.Contains(errOut, "Successfully copied"))
+	assert.Check(t, is.Contains(errOut, "Successfully copied 20B to container:/tmp"))
 	// stdin has no content size, so reportedSize == copiedSize and
 	// "(transferred ...)" should not appear.
 	assert.Check(t, !strings.Contains(errOut, "(transferred"))

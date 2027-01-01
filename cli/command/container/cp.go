@@ -453,11 +453,12 @@ func copyToContainer(ctx context.Context, dockerCLI command.Cli, copyConfig cpCo
 
 		resolvedDstPath = dstDir
 		content = preparedArchive
-		if !copyConfig.quiet {
-			content = &copyProgressPrinter{
-				ReadCloser: content,
-				total:      &copiedSize,
-			}
+	}
+
+	if !copyConfig.quiet {
+		content = &copyProgressPrinter{
+			ReadCloser: content,
+			total:      &copiedSize,
 		}
 	}
 
