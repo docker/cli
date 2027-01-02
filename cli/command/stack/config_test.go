@@ -2,6 +2,8 @@ package stack
 
 import (
 	"io"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/docker/cli/cli/compose/loader"
@@ -96,4 +98,46 @@ services:
 			assert.Equal(t, tc.expected, actual)
 		})
 	}
+}
+
+func TestConfigMergeSecretTargets(t *testing.T) {
+	base := `version: "3.7"
+services:
+  app:
+    image: busybox:latest
+    secrets:
+      - source: app_secret
+        target: primary
+      - source: app_secret
+        target: secondary
+secrets:
+  app_secret:
+    external: true
+`
+	override := `version: "3.7"
+services:
+  app:
+    environment:
+      HELLO: WORLD
+`
+	dir := t.TempDir()
+	basePath := filepath.Join(dir, "base.yml")
+	overridePath := filepath.Join(dir, "override.yml")
+	assert.NilError(t, os.WriteFile(basePath, []byte(base), 0o600))
+	assert.NilError(t, os.WriteFile(overridePath, []byte(override), 0o600))
+
+	cli := test.NewFakeCli(&fakeClient{})
+	cmd := newConfigCommand(cli)
+	cmd.SetArgs([]string{"-c", basePath, "-c", overridePath})
+	assert.NilError(t, cmd.Execute())
+
+	merged, err := loader.ParseYAML(cli.OutBuffer().Bytes())
+	assert.NilError(t, err)
+	services := merged["services"].(map[string]any)
+	app := services["app"].(map[string]any)
+	assert.DeepEqual(t, app["secrets"], []any{
+		map[string]any{"source": "app_secret", "target": "primary"},
+		map[string]any{"source": "app_secret", "target": "secondary"},
+	})
+	assert.DeepEqual(t, app["environment"], map[string]any{"HELLO": "WORLD"})
 }
