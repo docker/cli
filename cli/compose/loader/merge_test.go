@@ -391,6 +391,67 @@ func TestLoadMultipleSecretsConfig(t *testing.T) {
 			},
 		},
 		{
+			name: "same_source_two_targets_unrelated_override",
+			secretBase: map[string]any{
+				"secrets": []any{
+					map[string]any{"source": "app_secret", "target": "primary"},
+					map[string]any{"source": "app_secret", "target": "secondary"},
+				},
+			},
+			secretOverride: map[string]any{},
+			expected: []types.ServiceSecretConfig{
+				{Source: "app_secret", Target: "primary"},
+				{Source: "app_secret", Target: "secondary"},
+			},
+		},
+		{
+			name: "same_source_different_targets",
+			secretBase: map[string]any{
+				"secrets": []any{
+					map[string]any{"source": "app_secret", "target": "primary"},
+				},
+			},
+			secretOverride: map[string]any{
+				"secrets": []any{
+					map[string]any{"source": "app_secret", "target": "secondary"},
+				},
+			},
+			expected: []types.ServiceSecretConfig{
+				{Source: "app_secret", Target: "primary"},
+				{Source: "app_secret", Target: "secondary"},
+			},
+		},
+		{
+			name: "same_target_different_sources",
+			secretBase: map[string]any{
+				"secrets": []any{
+					map[string]any{"source": "base_secret", "target": "app_token"},
+				},
+			},
+			secretOverride: map[string]any{
+				"secrets": []any{
+					map[string]any{"source": "override_secret", "target": "app_token"},
+				},
+			},
+			expected: []types.ServiceSecretConfig{
+				{Source: "override_secret", Target: "app_token"},
+			},
+		},
+		{
+			name: "implicit_target_overridden_by_explicit_target",
+			secretBase: map[string]any{
+				"secrets": []any{"app_secret"},
+			},
+			secretOverride: map[string]any{
+				"secrets": []any{
+					map[string]any{"source": "override_secret", "target": "app_secret"},
+				},
+			},
+			expected: []types.ServiceSecretConfig{
+				{Source: "override_secret", Target: "app_secret"},
+			},
+		},
+		{
 			name: "override_same_source",
 			secretBase: map[string]any{
 				"secrets": []any{
