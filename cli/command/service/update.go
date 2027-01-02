@@ -427,6 +427,9 @@ func updateService(ctx context.Context, apiClient client.NetworkAPIClient, flags
 	}
 
 	if anyChanged(flags, flagMaxReplicas) {
+		if task.Placement == nil {
+			task.Placement = &swarm.Placement{}
+		}
 		updateUint64(flagMaxReplicas, &task.Placement.MaxReplicas)
 	}
 

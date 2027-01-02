@@ -955,23 +955,76 @@ func TestUpdateNetworks(t *testing.T) {
 }
 
 func TestUpdateMaxReplicas(t *testing.T) {
-	ctx := context.Background()
-
-	svc := swarm.ServiceSpec{
-		TaskTemplate: swarm.TaskSpec{
-			ContainerSpec: &swarm.ContainerSpec{},
-			Placement: &swarm.Placement{
+	tests := []struct {
+		name      string
+		placement *swarm.Placement
+		flagVal   string
+		setFlag   bool
+		expected  *swarm.Placement
+	}{
+		{
+			name: "existing placement",
+			placement: &swarm.Placement{
+				Constraints: []string{"node.role==worker"},
 				MaxReplicas: 1,
 			},
+			setFlag: true,
+			flagVal: "2",
+			expected: &swarm.Placement{
+				Constraints: []string{"node.role==worker"},
+				MaxReplicas: 2,
+			},
+		},
+		{
+			name: "existing placement reset to unlimited",
+			placement: &swarm.Placement{
+				Constraints: []string{"node.role==worker"},
+				MaxReplicas: 2,
+			},
+			setFlag: true,
+			flagVal: "0",
+			expected: &swarm.Placement{
+				Constraints: []string{"node.role==worker"},
+				MaxReplicas: 0,
+			},
+		},
+		{
+			name:     "flag not set keeps nil placement",
+			expected: nil,
+		},
+		{
+			name:     "nil placement",
+			setFlag:  true,
+			flagVal:  "2",
+			expected: &swarm.Placement{MaxReplicas: 2},
+		},
+		{
+			name:     "nil placement with zero value",
+			setFlag:  true,
+			flagVal:  "0",
+			expected: &swarm.Placement{MaxReplicas: 0},
 		},
 	}
 
-	flags := newUpdateCommand(nil).Flags()
-	flags.Set(flagMaxReplicas, "2")
-	err := updateService(ctx, nil, flags, &svc)
-	assert.NilError(t, err)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := swarm.ServiceSpec{
+				TaskTemplate: swarm.TaskSpec{
+					ContainerSpec: &swarm.ContainerSpec{},
+					Placement:     tc.placement,
+				},
+			}
 
-	assert.DeepEqual(t, svc.TaskTemplate.Placement, &swarm.Placement{MaxReplicas: uint64(2)})
+			flags := newUpdateCommand(nil).Flags()
+			if tc.setFlag {
+				assert.NilError(t, flags.Set(flagMaxReplicas, tc.flagVal))
+			}
+
+			err := updateService(t.Context(), nil, flags, &svc)
+			assert.NilError(t, err)
+			assert.DeepEqual(t, svc.TaskTemplate.Placement, tc.expected)
+		})
+	}
 }
 
 func TestUpdateSysCtls(t *testing.T) {
