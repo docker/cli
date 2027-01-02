@@ -900,3 +900,118 @@ func TestGlobalJobProgressUpdaterLarge(t *testing.T) {
 		})
 	}
 }
+
+func TestJobProgressUpdaterFailedJob(t *testing.T) {
+	one, two := uint64(1), uint64(2)
+	iteration := swarm.Version{Index: 1}
+
+	task := func(slot int, desired, state swarm.TaskState) swarm.Task {
+		tsk := swarm.Task{
+			Slot:         slot,
+			NodeID:       "node" + strconv.Itoa(slot),
+			DesiredState: desired,
+			Status:       swarm.TaskStatus{State: state},
+			JobIteration: &iteration,
+		}
+		if state == swarm.TaskStateFailed {
+			tsk.Status.Err = "task: non-zero exit (1)"
+		}
+		return tsk
+	}
+
+	// Swarm sets the desired state of a failed task to "shutdown", and creates
+	// a new task in the same transaction if the task must be restarted.
+	gaveUp := task(0, swarm.TaskStateShutdown, swarm.TaskStateFailed)
+	replacement := task(0, swarm.TaskStateReady, swarm.TaskStateNew)
+	notHandledYet := task(0, swarm.TaskStateComplete, swarm.TaskStateFailed)
+	otherRunning := task(1, swarm.TaskStateComplete, swarm.TaskStateRunning)
+	otherComplete := task(1, swarm.TaskStateComplete, swarm.TaskStateComplete)
+	oldIteration := gaveUp
+	oldIteration.JobIteration = &swarm.Version{Index: 0}
+
+	const expectedErr = "job failed: task: non-zero exit (1)"
+
+	tests := []struct {
+		name string
+		// updates are the task lists returned by consecutive polls.
+		updates [][]swarm.Task
+		// expectedErr is the error expected from the last update.
+		expectedErr string
+	}{
+		{
+			name:        "failed without restart",
+			updates:     [][]swarm.Task{{gaveUp}, {gaveUp}},
+			expectedErr: expectedErr,
+		},
+		{
+			name:        "all restarts failed",
+			updates:     [][]swarm.Task{{gaveUp, replacement}, {gaveUp, gaveUp}, {gaveUp, gaveUp}},
+			expectedErr: expectedErr,
+		},
+		{
+			name:        "failed after other task completed",
+			updates:     [][]swarm.Task{{gaveUp, otherRunning}, {gaveUp, otherComplete}, {gaveUp, otherComplete}},
+			expectedErr: expectedErr,
+		},
+		{
+			name:    "failure not handled by swarm yet",
+			updates: [][]swarm.Task{{notHandledYet}, {notHandledYet}},
+		},
+		{
+			name:    "waiting for restart",
+			updates: [][]swarm.Task{{gaveUp, replacement}, {gaveUp, replacement}},
+		},
+		{
+			name:    "other task still running",
+			updates: [][]swarm.Task{{gaveUp, otherRunning}, {gaveUp, otherRunning}},
+		},
+		{
+			// Swarm also fills empty slots when another task completes, which
+			// can happen just after we got the list of tasks.
+			name:    "retried after other task completed",
+			updates: [][]swarm.Task{{gaveUp, otherComplete}, {gaveUp, otherComplete, replacement}, {gaveUp, otherComplete}},
+		},
+		{
+			name:    "failed in previous iteration",
+			updates: [][]swarm.Task{{oldIteration}, {oldIteration}},
+		},
+	}
+
+	for _, mode := range []struct {
+		name string
+		mode swarm.ServiceMode
+	}{
+		{name: "replicated-job", mode: swarm.ServiceMode{ReplicatedJob: &swarm.ReplicatedJob{MaxConcurrent: &one, TotalCompletions: &two}}},
+		{name: "global-job", mode: swarm.ServiceMode{GlobalJob: &swarm.GlobalJob{}}},
+	} {
+		for _, tc := range tests {
+			t.Run(mode.name+"/"+tc.name, func(t *testing.T) {
+				service := swarm.Service{
+					Spec:      swarm.ServiceSpec{Mode: mode.mode},
+					JobStatus: &swarm.JobStatus{JobIteration: iteration},
+				}
+				updater, err := initializeUpdater(service, &mockProgress{})
+				assert.NilError(t, err)
+				activeNodes := map[string]struct{}{"node0": {}, "node1": {}}
+
+				// start with both tasks created, so that the updater for
+				// global jobs knows which nodes to expect.
+				_, err = updater.update(service, []swarm.Task{
+					task(0, swarm.TaskStateComplete, swarm.TaskStateNew),
+					task(1, swarm.TaskStateComplete, swarm.TaskStateNew),
+				}, activeNodes, false)
+				assert.NilError(t, err)
+
+				for i, tasks := range tc.updates {
+					converged, err := updater.update(service, tasks, activeNodes, false)
+					assert.Check(t, !converged)
+					if i == len(tc.updates)-1 && tc.expectedErr != "" {
+						assert.Check(t, is.Error(err, tc.expectedErr))
+					} else {
+						assert.Check(t, err)
+					}
+				}
+			})
+		}
+	}
+}

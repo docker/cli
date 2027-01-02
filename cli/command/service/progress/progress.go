@@ -4,6 +4,7 @@
 package progress
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -528,6 +529,51 @@ func (u *globalProgressUpdater) writeTaskProgress(task swarm.Task, nodeCount int
 	}
 }
 
+// jobFailureDetector detects jobs that stopped before all of their tasks
+// completed, for example because the restart policy doesn't allow failed tasks
+// to be restarted.
+type jobFailureDetector struct {
+	stopped bool
+}
+
+// check returns an error if the given job iteration has failed tasks, and Swarm
+// is not going to run any more tasks for it.
+//
+// Swarm sets the desired state of a failed task to "shutdown", and creates its
+// replacement (if any) in the same transaction, so the job has stopped if there
+// are no tasks left that Swarm still wants to complete.
+func (d *jobFailureDetector) check(tasks []swarm.Task, jobIteration uint64) error {
+	var failed *swarm.Task
+	for i, task := range tasks {
+		if task.JobIteration == nil || task.JobIteration.Index != jobIteration {
+			continue
+		}
+		if task.Status.State == swarm.TaskStateComplete {
+			continue
+		}
+		if !terminalState(task.DesiredState) || task.DesiredState == swarm.TaskStateComplete {
+			d.stopped = false
+			return nil
+		}
+		if task.Status.State == swarm.TaskStateFailed || task.Status.State == swarm.TaskStateRejected {
+			if failed == nil || task.Status.Timestamp.After(failed.Status.Timestamp) {
+				failed = &tasks[i]
+			}
+		}
+	}
+	if failed == nil {
+		return nil
+	}
+
+	// When a task completes, Swarm may still create a new task to replace one
+	// that failed earlier. Wait for the next update to give it time to do so.
+	if !d.stopped {
+		d.stopped = true
+		return nil
+	}
+	return fmt.Errorf("job failed: %s", cmp.Or(failed.Status.Err, string(failed.Status.State)))
+}
+
 // replicatedJobProgressUpdater outputs the progress of a replicated job. This
 // progress consists of a few main elements.
 //
@@ -574,6 +620,8 @@ type replicatedJobProgressUpdater struct {
 	// activeDigits is the same, but for active tasks, and it applies to both
 	// the numerator and denominator.
 	activeDigits int
+
+	failure jobFailureDetector
 }
 
 func newReplicatedJobProgressUpdater(service swarm.Service, progressOut progress.Output) *replicatedJobProgressUpdater {
@@ -654,7 +702,10 @@ func (u *replicatedJobProgressUpdater) update(_ swarm.Service, tasks []swarm.Tas
 
 	u.writeOverallProgress(activeTasks, completeTasks)
 
-	return completeTasks == u.total, nil
+	if completeTasks == u.total {
+		return true, nil
+	}
+	return false, u.failure.check(tasks, u.jobIteration)
 }
 
 func (u *replicatedJobProgressUpdater) writeOverallProgress(active, completed int) {
@@ -729,6 +780,8 @@ type globalJobProgressUpdater struct {
 	progressDigits int
 
 	taskNodes map[string]struct{}
+
+	failure jobFailureDetector
 }
 
 func (u *globalJobProgressUpdater) update(service swarm.Service, tasks []swarm.Task, activeNodes map[string]struct{}, _ bool) (bool, error) {
@@ -804,7 +857,11 @@ func (u *globalJobProgressUpdater) update(service swarm.Service, tasks []swarm.T
 	}
 
 	u.writeOverallProgress(complete)
-	return complete == u.total, nil
+
+	if complete == u.total {
+		return true, nil
+	}
+	return false, u.failure.check(tasks, service.JobStatus.JobIteration.Index)
 }
 
 func (u *globalJobProgressUpdater) writeTaskProgress(task swarm.Task) {
