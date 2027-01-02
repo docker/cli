@@ -106,7 +106,10 @@ func toServiceSecretConfigsMap(s any) (map[any]any, error) {
 	}
 	m := map[any]any{}
 	for _, secret := range secrets {
-		m[secret.Source] = secret
+		// A secret can be mounted at more than one target. When no
+		// target is provided, its source is used as the target name.
+		target := cmp.Or(secret.Target, secret.Source)
+		m[target] = secret
 	}
 	return m, nil
 }
@@ -153,7 +156,7 @@ func toServiceSecretConfigsSlice(dst reflect.Value, m map[any]any) error {
 		s = append(s, v.(types.ServiceSecretConfig))
 	}
 	slices.SortFunc(s, func(a, b types.ServiceSecretConfig) int {
-		return cmp.Compare(a.Source, b.Source)
+		return cmp.Or(cmp.Compare(a.Source, b.Source), cmp.Compare(a.Target, b.Target))
 	})
 	dst.Set(reflect.ValueOf(s))
 	return nil
